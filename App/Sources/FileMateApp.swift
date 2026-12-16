@@ -169,15 +169,31 @@ final class FinderKey {
 enum FinderSelection {
     enum Result { case files([URL]), notAllowed, failed(String) }
 
-    /// Asks Finder which files are selected.
+    /// One question to Finder at a time, never two at once.
+    private static let queue = DispatchQueue(label: "FinderSelection", qos: .userInitiated)
+
+    /// Asks Finder which files are selected (waits for the answer).
     @MainActor
-    static func read() -> Result {
+    static func read() -> Result { queue.sync { ask(limit: nil) } }
+
+    /// 0.5: asks Finder in the background (Follow Finder); only the first `limit` files. The answer comes on the main thread.
+    static func readInBackground(limit: Int, _ done: @escaping @MainActor (Result) -> Void) {
+        queue.async {
+            let r = ask(limit: limit)
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(r) } }
+        }
+    }
+
+    private static func ask(limit: Int?) -> Result {
+        let cap = limit.map { "if n > \($0) then set n to \($0)" } ?? ""
         let source = """
         tell application "Finder"
             set picked to selection as alias list
+            set n to count of picked
+            \(cap)
             set out to ""
-            repeat with one in picked
-                set out to out & POSIX path of one & linefeed
+            repeat with i from 1 to n
+                set out to out & POSIX path of (item i of picked) & linefeed
             end repeat
             return out
         end tell

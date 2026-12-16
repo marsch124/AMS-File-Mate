@@ -176,13 +176,16 @@ extension AppModel {
         let started = Date()
         state.nameRulesRunning = true
         let root = self.root
+        let colours = tagColours
         Task.detached(priority: .utility) {
-            var hits: [(path: String, rule: NameRule)] = []
+            // Per file, the tags its rules add (two rules can hit one file).
+            var hits: [(rel: String, url: URL, tags: [String])] = []
+            var walkFinished = true
             if let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
                                                       options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
                 var seen = 0
                 while let u = e.nextObject() as? URL {
-                    seen += 1; if seen > 50_000 { break }
+                    seen += 1; if seen > 50_000 { walkFinished = false; break }
                     let name = u.lastPathComponent
                     let matching = rules.filter { $0.matches(name: name) }
                     if matching.isEmpty { continue }
@@ -190,32 +193,55 @@ extension AppModel {
                     if v?.isDirectory == true && v?.isPackage != true { continue }
                     guard let rel = Rules.relativePath(of: u, root: root), !rel.isEmpty, !rel.hasPrefix(AppModel.ownFolder + "/") else { continue }
                     let have = FileTags.read(u).map { $0.name.lowercased() }
-                    for r in matching where r.applies(toName: name, added: v?.addedToDirectoryDate) && !have.contains(r.tag.lowercased()) {
-                        hits.append((rel, r))
+                    var add: [String] = []
+                    for r in matching where r.applies(toName: name, added: v?.addedToDirectoryDate)
+                        && !have.contains(r.tag.lowercased()) && !add.contains(where: { $0.lowercased() == r.tag.lowercased() }) {
+                        add.append(r.tag)
                     }
+                    if !add.isEmpty { hits.append((rel, u, add)) }
                 }
             }
-            let found = hits
+            // At most 300 files a run, written here (not on the main thread); the rest the next run.
+            let most = 300
+            let allDone = walkFinished && hits.count <= most
+            var done: [(rel: String, before: [String], after: [FinderTag], added: [String])] = []
+            for hit in hits.prefix(most) {
+                // Read again right before writing: a tag put on in the meantime (here or in Finder) stays, and Undo knows it.
+                let before = FileTags.read(hit.url).map(\.name)
+                let add = hit.tags.filter { t in !before.contains { $0.lowercased() == t.lowercased() } }
+                if add.isEmpty { continue }
+                do {
+                    try FileTags.write(before + add, to: hit.url, colours: colours)
+                    done.append((hit.rel, before, FileTags.read(hit.url), add))
+                } catch { continue }
+            }
+            let written = done
             await MainActor.run {
                 state.nameRulesRunning = false
-                var marks = UserDefaults.standard.dictionary(forKey: key) as? [String: Date] ?? [:]
-                for r in rules { marks[r.id.uuidString] = started }
-                UserDefaults.standard.set(marks, forKey: key)
-                var done = 0
-                var byTag: [String: [String]] = [:]
-                for hit in found {
-                    var names = self.tags(of: hit.path).map(\.name)
-                    guard !names.contains(where: { $0.lowercased() == hit.rule.tag.lowercased() }) else { continue }
-                    names.append(hit.rule.tag)
-                    if self.setTags(names, on: hit.path) { done += 1; byTag[hit.rule.tag, default: []].append(hit.path) }
+                // The marks move on only when every file was looked at and every hit written; else the next run looks again.
+                if allDone {
+                    var marks = UserDefaults.standard.dictionary(forKey: key) as? [String: Date] ?? [:]
+                    for r in rules { marks[r.id.uuidString] = started }
+                    UserDefaults.standard.set(marks, forKey: key)
                 }
-                if done > 0 {
-                    for (tag, paths) in byTag.sorted(by: { $0.key < $1.key }) {
-                        self.log(.tagged, "Tagged \(paths.count) \(paths.count == 1 ? "file" : "files") \(tag) by the word in the name", Array(paths.prefix(200)))
+                guard !written.isEmpty else { return }
+                let step = self.startUndo("Tag by name")
+                var tagsUsed: [String] = []
+                for f in written {
+                    step.tags[f.rel] = f.before
+                    self.tagCache[f.rel] = nil
+                    for t in f.after {
+                        if self.tagIndex[t.name]?.contains(f.rel) != true { self.tagIndex[t.name, default: []].append(f.rel) }
+                        if t.colour != .none || self.tagColours[t.name] == nil { self.tagColours[t.name] = t.colour }
                     }
-                    self.tick += 1
-                    self.say(done == 1 ? "Tag by name: 1 new file tagged" : "Tags by name: \(done) new files tagged")
+                    for t in f.added where !tagsUsed.contains(t) { tagsUsed.append(t) }
                 }
+                self.keepUndo(step); self.save()
+                let n = written.count
+                self.log(.tagged, "Tagged \(n.formatted()) \(n == 1 ? "file" : "files") \(tagsUsed.sorted().joined(separator: ", ")) by the word in the name",
+                         written.map(\.rel))
+                self.tick += 1
+                self.say(n == 1 ? "Tag by name: 1 new file tagged" : "Tags by name: \(n.formatted()) new files tagged", undo: true)
             }
         }
     }

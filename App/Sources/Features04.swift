@@ -140,7 +140,7 @@ extension AppModel {
                             if t.colour != .none || self.tagColours[t.name] == nil { self.tagColours[t.name] = t.colour }
                         }
                     }
-                    self.log(.tagged, "Tagged \(tag) (everything in \(place))", written.map(\.rel))
+                    self.log(.tagged, "Tagged \(tag) (\(written.count.formatted()) \(written.count == 1 ? "file" : "files") in \(place))", written.map(\.rel))
                     self.keepUndo(step); self.save()
                 }
                 Recents.shared.used(tags: [tag])
