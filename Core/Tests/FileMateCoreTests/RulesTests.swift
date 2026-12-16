@@ -13,6 +13,32 @@ final class RulesTests: XCTestCase {
         XCTAssertNil(Rules.relativePath(of: URL(fileURLWithPath: "/Users/kim/Desktop/a.txt"), root: root))
     }
 
+    func testDesktopAndDocumentsLinksCountAsICloudDrive() {
+        let root = URL(fileURLWithPath: "/Users/kim/Cloud")
+        let aliases = [(name: "Documents", target: URL(fileURLWithPath: "/Users/kim/Documents"))]
+        XCTAssertEqual(Rules.relativePath(of: URL(fileURLWithPath: "/Users/kim/Documents/Tax/a.pdf"), root: root, aliases: aliases), "Documents/Tax/a.pdf")
+        XCTAssertEqual(Rules.relativePath(of: URL(fileURLWithPath: "/Users/kim/Documents"), root: root, aliases: aliases), "Documents")
+        XCTAssertNil(Rules.relativePath(of: URL(fileURLWithPath: "/Users/kim/Downloads/a.pdf"), root: root, aliases: aliases))
+    }
+
+    func testRecordsWithoutAProperPathAreDropped() throws {
+        let json = #"{"files":[{"path":""},{"path":"../x"},{"path":"/etc/x"},{"note":"no path"},{"path":"ok/a.pdf"}]}"#
+        let lib = try JSONDecoder().decode(Library.self, from: Data(json.utf8))
+        XCTAssertEqual(lib.files.map(\.path), ["ok/a.pdf"])
+    }
+
+    func testMovingOntoAGoneFilesPlaceShowsTheMovedFilesNote() {
+        var lib = Library()
+        let g = lib.addGroup(name: "G", colour: "blue", symbol: "doc", now: t0)
+        lib.setNote("old, gone file", links: [], forPath: "A/report.pdf", now: t0)
+        lib.setMember(path: "A/report.pdf", of: g.id, member: true, now: t0)
+        lib.setNote("the moved file", links: [], forPath: "B/report.pdf", now: t0)
+        lib.pathChanged(from: "B/report.pdf", to: "A/report.pdf", now: t0.addingTimeInterval(1))
+        XCTAssertEqual(lib.record(forPath: "A/report.pdf")?.note, "the moved file")
+        XCTAssertEqual(lib.files.filter { $0.path == "A/report.pdf" && !$0.removed }.count, 1)
+        XCTAssertTrue(lib.liveGroups[0].files.isEmpty)
+    }
+
     func testNamesAndMoves() {
         XCTAssertNil(Rules.nameProblem("Invoice 4417.pdf"))
         XCTAssertNotNil(Rules.nameProblem("  "))

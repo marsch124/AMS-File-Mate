@@ -57,4 +57,14 @@ final class StoreTests: XCTestCase {
         try FileTags.write([], to: file)
         XCTAssertTrue(FileTags.read(file).isEmpty)
     }
+
+    func testTagColoursAreKept() throws {
+        let file = folder.appendingPathComponent("colours.txt")
+        try Data("hello".utf8).write(to: file)
+        try FileTags.write(["Zqmanual", "Zqpay"], to: file, colours: ["Zqmanual": .green, "Zqpay": .orange])
+        XCTAssertEqual(FileTags.read(file), [FinderTag(name: "Zqmanual", colour: .green), FinderTag(name: "Zqpay", colour: .orange)])
+        // Adding a tag later keeps the colours the file already has, without being told them again.
+        try FileTags.write(["Zqmanual", "Zqpay", "Zqplain"], to: file)
+        XCTAssertEqual(FileTags.read(file).map(\.colour), [.green, .orange, .none])
+    }
 }

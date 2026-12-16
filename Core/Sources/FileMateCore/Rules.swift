@@ -4,15 +4,30 @@ import Foundation
 public enum Rules {
     /// The path of a file inside the root folder (iCloud Drive), without a leading slash.
     /// nil when the file is not inside it; "" for the root itself.
-    public static func relativePath(of url: URL, root: URL) -> String? {
+    /// `aliases`: folders of iCloud Drive that really live elsewhere on the Mac (Desktop and Documents are
+    /// links to the home folder). A file given by its real place is then still inside iCloud Drive.
+    public static func relativePath(of url: URL, root: URL, aliases: [(name: String, target: URL)] = []) -> String? {
         let file = url.standardizedFileURL.path
-        var base = root.standardizedFileURL.path
-        if base.hasSuffix("/") && base.count > 1 { base.removeLast() }
-        if file == base { return "" }
-        guard file.hasPrefix(base + "/") else { return nil }
-        var rel = String(file.dropFirst(base.count + 1))
-        while rel.hasSuffix("/") { rel.removeLast() }
-        return rel
+        func inside(_ folder: URL) -> String? {
+            var base = folder.standardizedFileURL.path
+            if base.hasSuffix("/") && base.count > 1 { base.removeLast() }
+            if file == base { return "" }
+            guard file.hasPrefix(base + "/") else { return nil }
+            var rel = String(file.dropFirst(base.count + 1))
+            while rel.hasSuffix("/") { rel.removeLast() }
+            return rel
+        }
+        if let rel = inside(root) { return rel }
+        for alias in aliases {
+            if let rel = inside(alias.target) { return rel.isEmpty ? alias.name : alias.name + "/" + rel }
+        }
+        return nil
+    }
+
+    /// A path that may be kept: inside iCloud Drive, never the drive itself, never climbing out.
+    public static func isSafePath(_ path: String) -> Bool {
+        if path.isEmpty || path.hasPrefix("/") { return false }
+        return !path.split(separator: "/", omittingEmptySubsequences: false).contains { $0 == ".." || $0 == "." || $0.isEmpty }
     }
 
     public static func url(forPath path: String, root: URL) -> URL {

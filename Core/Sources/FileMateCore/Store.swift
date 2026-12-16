@@ -49,6 +49,7 @@ public final class LibraryStore {
     private func readDisk() -> Loaded {
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else { return .fresh }
+        // It is there but cannot be read right now (still coming from iCloud, or no permission): never write over it.
         guard let data = try? Data(contentsOf: fileURL) else { return .damaged(copy: "") }
         if data.isEmpty { return .fresh }
         struct Peek: Decodable { let format: Int? }
@@ -58,18 +59,30 @@ public final class LibraryStore {
         guard var library = try? Self.decoder().decode(Library.self, from: data) else {
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
             let name = "library damaged \(stamp).json"
-            try? fm.copyItem(at: fileURL, to: fileURL.deletingLastPathComponent().appendingPathComponent(name))
+            do {
+                try fm.copyItem(at: fileURL, to: fileURL.deletingLastPathComponent().appendingPathComponent(name))
+            } catch {
+                return .damaged(copy: "")
+            }
             return .damaged(copy: name)
         }
         // When two devices saved at the same moment, iCloud keeps both: join the other copies in.
         if let others = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL), !others.isEmpty {
+            // Join them in, WRITE the joined file, and only then let the other copies go.
+            // A copy that cannot be read is left alone.
+            var joined: [NSFileVersion] = []
             for version in others {
                 if let d = try? Data(contentsOf: version.url), let other = try? Self.decoder().decode(Library.self, from: d) {
                     library.merge(other)
+                    joined.append(version)
                 }
-                version.isResolved = true
             }
-            try? NSFileVersion.removeOtherVersionsOfItem(at: fileURL)
+            if !joined.isEmpty, let out = try? Self.encoder().encode(library), (try? out.write(to: fileURL, options: .atomic)) != nil {
+                for version in joined {
+                    version.isResolved = true
+                    try? version.remove()
+                }
+            }
         }
         return .ok(library)
     }
@@ -77,22 +90,30 @@ public final class LibraryStore {
     public func load() -> Loaded {
         let result = readDisk()
         lastSeen = diskDate()
-        if case .newer = result { readOnly = true } else { readOnly = false }
+        switch result {
+        case .newer, .damaged(copy: ""): readOnly = true
+        default: readOnly = false
+        }
         return result
     }
 
-    public enum SaveError: Error, Equatable { case newerFormat }
+    public enum SaveError: Error, Equatable { case newerFormat, unreadable }
 
     /// Writes the library. If another device wrote the file meanwhile, its changes are joined in first
     /// (and `library` is updated with them).
     public func save(_ library: inout Library) throws {
-        if readOnly { throw SaveError.newerFormat }
+        if readOnly {
+            if case .newer = readDisk() { throw SaveError.newerFormat }
+            throw SaveError.unreadable
+        }
         if changedOnDisk() {
             switch readDisk() {
             case .ok(let theirs): library.merge(theirs)
             case .newer:
                 readOnly = true
                 throw SaveError.newerFormat
+            case .damaged(copy: ""):
+                throw SaveError.unreadable
             case .fresh, .damaged: break
             }
         }

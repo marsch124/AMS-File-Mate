@@ -122,6 +122,7 @@ enum GuideData {
             ]),
             (heading: "Good to know", items: [
                 "Groups, notes and links are kept in iCloud Drive › AMS File Mate, so they follow to your other devices.",
+                "Desktop and Documents count as part of iCloud Drive when you keep them in iCloud.",
                 "A file you rename or move in Finder is found again by the app when it comes to the front.",
                 "A file that is in iCloud but not on this Mac cannot be searched inside; its name, tags and notes still work.",
                 "Settings › General can open the app when the Mac starts. It is off until you switch it on.",

@@ -100,6 +100,8 @@ final class AppModel: ObservableObject {
             storeProblem = nil
         case .newer:
             storeProblem = "Your groups, notes and links were saved by a newer AMS File Mate on another Mac. Update this Mac's app to change them; until then nothing is saved here."
+        case .damaged(copy: ""):
+            storeProblem = "The file with your groups, notes and links is there but cannot be read right now (it may still be coming from iCloud). Nothing is saved until it can be read. Bring the app to the front again in a moment."
         case .damaged(let copy):
             storeProblem = "The file with your groups, notes and links could not be read. A copy was kept as \"\(copy)\" in iCloud Drive › AMS File Mate. The app starts empty."
         }
@@ -112,6 +114,8 @@ final class AppModel: ObservableObject {
             try store.save(&library)
         } catch LibraryStore.SaveError.newerFormat {
             storeProblem = "Not saved: your groups, notes and links were saved by a newer AMS File Mate on another Mac. Update this Mac's app."
+        } catch LibraryStore.SaveError.unreadable {
+            storeProblem = "Not saved: the file with your groups, notes and links cannot be read right now (it may still be coming from iCloud). Bring the app to the front again in a moment."
         } catch {
             say("Could not save your groups, notes and links: \(error.localizedDescription)", error: true)
         }
@@ -119,7 +123,9 @@ final class AppModel: ObservableObject {
 
     /// Called when the app comes to the front: picks up what another device saved, and files moved in Finder.
     func cameToFront() {
-        if store.changedOnDisk(), case .ok(let theirs) = store.load() {
+        if store.readOnly {
+            loadLibrary()
+        } else if store.changedOnDisk(), case .ok(let theirs) = store.load() {
             library.merge(theirs)
         }
         rootMissing = !FileManager.default.fileExists(atPath: root.path)
@@ -142,15 +148,39 @@ final class AppModel: ObservableObject {
 
     func url(_ path: String) -> URL { Rules.url(forPath: path, root: root) }
 
-    func path(of url: URL) -> String? { Rules.relativePath(of: url, root: root) }
+    func path(of url: URL) -> String? { Rules.relativePath(of: url, root: root, aliases: aliases) }
+
+    /// Folders at the top of iCloud Drive that are links to another place on the Mac
+    /// (Desktop and Documents, when they are kept in iCloud).
+    private(set) lazy var aliases: [(name: String, target: URL)] = {
+        let fm = FileManager.default
+        var out: [(name: String, target: URL)] = []
+        for name in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] {
+            let u = root.appendingPathComponent(name)
+            if let to = try? fm.destinationOfSymbolicLink(atPath: u.path) {
+                out.append((name, URL(fileURLWithPath: to, relativeTo: root).standardizedFileURL))
+            }
+        }
+        return out
+    }()
+
+    /// The top folders that are links (Desktop, Documents): they can be opened, never renamed, moved or removed.
+    func isFixed(_ path: String) -> Bool { aliases.contains { $0.name == path } }
+
+    /// Whether something is a folder to go into; a link to a folder counts, a package (such as an app) does not.
+    private func isFolder(_ u: URL) -> Bool {
+        let real = u.resolvingSymlinksInPath()
+        let v = try? real.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return (v?.isDirectory ?? false) && !(v?.isPackage ?? false)
+    }
 
     func entry(_ path: String) -> Entry {
         let u = url(path)
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .ubiquitousItemDownloadingStatusKey]
-        guard FileManager.default.fileExists(atPath: u.path), let v = try? u.resourceValues(forKeys: keys) else {
+        let keys: Set<URLResourceKey> = [.ubiquitousItemDownloadingStatusKey]
+        guard !path.isEmpty, FileManager.default.fileExists(atPath: u.path), let v = try? u.resourceValues(forKeys: keys) else {
             return Entry(path: path, isFolder: false, exists: false, downloaded: true)
         }
-        let folder = (v.isDirectory ?? false) && !(v.isPackage ?? false)
+        let folder = isFolder(u)
         let status = v.ubiquitousItemDownloadingStatus
         return Entry(path: path, isFolder: folder, exists: true, downloaded: status == nil || status != .notDownloaded)
     }
@@ -165,9 +195,8 @@ final class AppModel: ObservableObject {
             let name = item.lastPathComponent
             if folder.isEmpty && name == Self.ownFolder { continue }
             let v = try? item.resourceValues(forKeys: Set(keys))
-            let isFolder = (v?.isDirectory ?? false) && !(v?.isPackage ?? false)
             let status = v?.ubiquitousItemDownloadingStatus
-            out.append(Entry(path: Rules.join(folder, name), isFolder: isFolder, exists: true,
+            out.append(Entry(path: Rules.join(folder, name), isFolder: isFolder(item), exists: true,
                              downloaded: status == nil || status != .notDownloaded))
         }
         return out.sorted {
@@ -211,12 +240,15 @@ final class AppModel: ObservableObject {
         readingTags = true
         let root = self.root
         let demo = isDemo
+        let aliases = self.aliases
         let known = library.files.filter { !$0.removed }.map(\.path)
         Task.detached(priority: .utility) {
             var paths = Set<String>()
             if !demo {
-                for line in Shell.lines("/usr/bin/mdfind", ["-onlyin", root.path, "kMDItemUserTags == '*'"]) {
-                    if let p = Rules.relativePath(of: URL(fileURLWithPath: line), root: root), !p.isEmpty { paths.insert(p) }
+                for place in [root] + aliases.map(\.target) {
+                    for line in Shell.lines("/usr/bin/mdfind", ["-onlyin", place.path, "kMDItemUserTags == '*'"]) {
+                        if let p = Rules.relativePath(of: URL(fileURLWithPath: line), root: root, aliases: aliases), !p.isEmpty { paths.insert(p) }
+                    }
                 }
             } else {
                 paths = Set(Shell.walk(root, limit: 5000))
@@ -249,7 +281,7 @@ final class AppModel: ObservableObject {
     func setTags(_ names: [String], on path: String) -> Bool {
         let before = tags(of: path).map(\.name)
         do {
-            try FileTags.write(names, to: url(path))
+            try FileTags.write(names, to: url(path), colours: tagColours)
         } catch {
             say("Could not change the tags of \((path as NSString).lastPathComponent): \(error.localizedDescription)", error: true)
             return false
@@ -276,6 +308,7 @@ final class AppModel: ObservableObject {
             if e.isFolder {
                 folderPath = path
                 page = .folders
+                save()
                 return
             }
             if !NSWorkspace.shared.open(url(path)) {
@@ -298,6 +331,7 @@ final class AppModel: ObservableObject {
     func rename(_ path: String, to newName: String) -> String? {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         if let problem = Rules.nameProblem(name) { return problem }
+        if path.isEmpty || isFixed(path) { return "This folder belongs to the Mac and cannot be renamed here." }
         let target = Rules.join(Rules.parent(of: path), name)
         if target == path { return nil }
         let fm = FileManager.default
@@ -320,6 +354,11 @@ final class AppModel: ObservableObject {
         var problems: [String] = []
         for path in paths {
             let name = (path as NSString).lastPathComponent
+            if path.isEmpty || isFixed(path) { problems.append("\(name): this folder belongs to the Mac and cannot be moved here."); continue }
+            if folder == Self.ownFolder || folder.hasPrefix(Self.ownFolder + "/") {
+                problems.append("\(name): that is the app's own folder; choose another.")
+                continue
+            }
             if let problem = Rules.moveProblem(path: path, toFolder: folder) { problems.append("\(name): \(problem)"); continue }
             let target = Rules.join(folder, name)
             if fm.fileExists(atPath: url(target).path) { problems.append("\(name): the folder already has something with this name."); continue }
@@ -358,6 +397,10 @@ final class AppModel: ObservableObject {
         var done = 0
         var problems: [String] = []
         for path in paths {
+            if path.isEmpty || isFixed(path) {
+                problems.append("\((path as NSString).lastPathComponent): this folder belongs to the Mac and cannot be removed here.")
+                continue
+            }
             do {
                 try FileManager.default.trashItem(at: url(path), resultingItemURL: nil)
                 library.pathRemoved(path)
@@ -449,6 +492,7 @@ final class AppModel: ObservableObject {
         searchResults = mine
         let root = self.root
         let demo = isDemo
+        let aliases = self.aliases
         searchTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 250_000_000)
             if Task.isCancelled { return }
@@ -461,8 +505,10 @@ final class AppModel: ObservableObject {
                         return words.allSatisfy { n.contains($0) }
                     }
                 } else {
-                    for line in Shell.lines("/usr/bin/mdfind", ["-onlyin", root.path, "-name", text]).prefix(300) {
-                        if let p = Rules.relativePath(of: URL(fileURLWithPath: line), root: root), !p.isEmpty { out.append(p) }
+                    for place in [root] + aliases.map(\.target) {
+                        for line in Shell.lines("/usr/bin/mdfind", ["-onlyin", place.path, "-name", text]).prefix(300) {
+                            if let p = Rules.relativePath(of: URL(fileURLWithPath: line), root: root, aliases: aliases), !p.isEmpty { out.append(p) }
+                        }
                     }
                 }
                 return out

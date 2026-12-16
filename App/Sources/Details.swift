@@ -129,7 +129,7 @@ struct DetailsView: View {
     }
 
     private func save() {
-        commitTypedTag()
+        if !commitTypedTag() { return }
         commitTypedGroup()
         if addingLink, !linkAddress.trimmingCharacters(in: .whitespaces).isEmpty, !addTypedLink() { return }
         draft.createdGroups = []
@@ -203,10 +203,11 @@ struct DetailsView: View {
         }
     }
 
-    private func commitTypedTag() {
+    @discardableResult
+    private func commitTypedTag() -> Bool {
         let name = newTag.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard addingTag, !name.isEmpty else { return }
-        if let problem = FileTags.nameProblem(name) { draft.message = problem; return }
+        guard addingTag, !name.isEmpty else { return true }
+        if let problem = FileTags.nameProblem(name) { draft.message = problem; return false }
         if !draft.tags.contains(where: { $0.lowercased() == name.lowercased() }) {
             // Use the spelling of a tag that is already there.
             let known = model.offeredTags.first { $0.name.lowercased() == name.lowercased() }?.name
@@ -215,6 +216,7 @@ struct DetailsView: View {
         newTag = ""
         addingTag = false
         draft.message = nil
+        return true
     }
 
     private var groupsPart: some View {

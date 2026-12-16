@@ -22,7 +22,12 @@ of this layer.
 | The Mac's pointers to files (to find a file again after a rename or move in Finder) | `~/Library/Application Support/AMS File Mate/bookmarks.plist` | No |
 | Settings (Finder key on/off, Settings tab) | The app's own defaults | No |
 
-The folder `AMS File Mate` in iCloud Drive is not shown in the app's lists.
+The folder `AMS File Mate` in iCloud Drive is not shown in the app's lists, and nothing can be moved into it.
+
+**Desktop and Documents.** When they are kept in iCloud, `iCloud Drive/Desktop` and `iCloud Drive/Documents` are links
+to `~/Desktop` and `~/Documents`. The app treats them as folders of iCloud Drive: a file Finder gives as
+`~/Documents/x.pdf` is `Documents/x.pdf` here, and tags and search look in both places. The two link folders can be
+opened but never renamed, moved or removed in the app.
 
 ### library.json (format 1)
 
@@ -34,7 +39,11 @@ The folder `AMS File Mate` in iCloud Drive is not shown in the app's lists.
 - A link: `id`, `kind` (`file`, `folder`, `web`, `app`), `target` (path inside iCloud Drive, or the whole address), `title`.
 - Reading is tolerant: a missing or odd field gets its default; unknown fields are ignored.
 - A file made by a **newer** format is never written by this version: a red band says so and nothing is saved.
-- A file that cannot be read is copied to `library damaged <time>.json` beside it; the app starts empty and says so.
+- A file that cannot be understood is copied to `library damaged <time>.json` beside it; the app starts empty and says so.
+- A file that is there but cannot be read at all (still coming from iCloud, or the copy could not be made) is never
+  written over: a red band says so, nothing is saved, and the app tries again when it comes to the front.
+- A record with no proper path (empty, starting with `/`, or with `..`) is dropped when reading, and Rename, Move and
+  Remove refuse an empty path, so nothing can ever act on iCloud Drive itself.
 
 ### Two Macs
 
@@ -42,7 +51,8 @@ The folder `AMS File Mate` in iCloud Drive is not shown in the app's lists.
   copy is joined in, record by record and group by group: the newer `changed` wins.
 - The same file noted on both Macs before they met becomes one record (newer note, both sets of links).
 - A removed file or group stays in the file as a mark (`removed`), so an older copy does not bring it back.
-- iCloud conflict copies of library.json are joined in the same way and then cleared.
+- iCloud conflict copies of library.json are joined in the same way; the joined file is written first and only then
+  are the copies cleared. A copy that cannot be read is left alone.
 - When the app comes to the front it reads the file again if it changed.
 
 ## The window
@@ -98,7 +108,9 @@ Search field on top (⌘F; Esc clears).
 ## Details (sheet in the window, and the Finder panel)
 
 - Tags: pills with a small cross (take off); + Tag lists known tags and Finder's seven colour tags; New tag… types one.
-  A new tag has no colour until given one in Finder.
+  A new tag has no colour until given one in Finder. Tags are written the Mac's own way and the colours are then put
+  back (the Mac's own way forgets them): a tag keeps the colour it had on the file, a tag new to the file gets the
+  colour the app has seen for that name.
 - Groups: pills with a cross; + Group lists groups; New group… makes one (it goes again on Cancel).
 - Links (one file only): + Link › A file…, A folder… (must be in iCloud Drive), A web page or app link… (address and
   optional name). `example.com` becomes `https://example.com`; any `name://…` address is an app link

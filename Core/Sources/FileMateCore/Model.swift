@@ -105,7 +105,8 @@ public struct Library: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         format = (try? c.decode(Int.self, forKey: .format)) ?? 1
-        files = (try? c.decode([FileRecord].self, forKey: .files)) ?? []
+        // A record without a proper path would point at iCloud Drive itself: never keep one.
+        files = ((try? c.decode([FileRecord].self, forKey: .files)) ?? []).filter { Rules.isSafePath($0.path) }
         groups = (try? c.decode([FileGroup].self, forKey: .groups)) ?? []
     }
 
@@ -144,8 +145,9 @@ public struct Library: Codable, Equatable {
     /// The record of a path; made if there is none yet. Returns its place in `files`.
     @discardableResult
     public mutating func ensureRecord(forPath path: String, now: Date = Date()) -> Int {
+        if let i = files.firstIndex(where: { $0.path == path && !$0.removed }) { return i }
         if let i = files.firstIndex(where: { $0.path == path }) {
-            if files[i].removed { files[i].removed = false; files[i].changed = now }
+            files[i].removed = false; files[i].changed = now
             return i
         }
         files.append(FileRecord(path: path, changed: now))
@@ -208,6 +210,17 @@ public struct Library: Codable, Equatable {
         }
         // An old mark for the new place would be a second record of the same path.
         files.removeAll { $0.removed && moved($0.path) == nil && ($0.path == new || $0.path.hasPrefix(new + "/")) }
+        // A record of a file that used to be at the new place and is gone ("Not found") makes way.
+        let stale = Set(files.filter { !$0.removed && moved($0.path) == nil && ($0.path == new || $0.path.hasPrefix(new + "/")) }.map(\.id))
+        if !stale.isEmpty {
+            for i in files.indices where stale.contains(files[i].id) {
+                files[i].removed = true; files[i].note = ""; files[i].links = []; files[i].lastUsed = nil; files[i].changed = now
+            }
+            for g in groups.indices where groups[g].files.contains(where: stale.contains) {
+                groups[g].files.removeAll(where: stale.contains)
+                groups[g].changed = now
+            }
+        }
         for i in files.indices {
             if let p = moved(files[i].path) { files[i].path = p; files[i].changed = now }
             for l in files[i].links.indices where files[i].links[l].kind == .file || files[i].links[l].kind == .folder {
