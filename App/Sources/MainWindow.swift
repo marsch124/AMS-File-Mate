@@ -86,6 +86,7 @@ struct MainView: View {
         }
         .sheet(item: $model.tagSetEdit) { set in TagSetSheet(set: set) }
         .sheet(item: $model.templateEdit) { t in TemplateSheet(template: t) }
+        .modifier(More05Sheets())
         .onChange(of: model.page) { _, _ in model.filter = ListFilter() }
         .confirmationDialog(removeTitle, isPresented: Binding(get: { model.removing != nil }, set: { if !$0 { model.removing = nil } })) {
             Button("Remove", role: .destructive) {
@@ -181,6 +182,9 @@ struct MainView: View {
             case .inbox: InboxPage()
             case .calendar: CalendarPage()
             case .settings: SettingsPage()
+            case .history: HistoryPage()
+            case .people: PeoplePage()
+            case .person(let id): PersonPage(id: id)
             }
         }
     }
@@ -223,13 +227,14 @@ struct Sidebar: View {
          Item(page: .recent, name: "Recent", symbol: "clock.fill", colour: Palette.recent, key: "5"),
          Item(page: .inbox, name: "Inbox", symbol: "tray.and.arrow.down.fill", colour: Palette.inbox, key: "6"),
          Item(page: .calendar, name: "Calendar", symbol: "calendar", colour: Palette.calendar, key: "7"),
-         Item(page: .settings, name: "Settings", symbol: "gearshape.fill", colour: Palette.settings, key: "8")]
+         Item(page: .settings, name: "Settings", symbol: "gearshape.fill", colour: Palette.settings, key: "8"),
+         Item(page: .history, name: "History", symbol: "clock.arrow.circlepath", colour: Palette.history, key: "9")]
     }
 
     private func isOn(_ page: Page) -> Bool {
         guard model.search.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         switch (page, model.page) {
-        case (.tags, .tag), (.groups, .group): return true
+        case (.tags, .tag), (.groups, .group), (.start, .people), (.start, .person): return true
         default: return page == model.page
         }
     }
@@ -515,6 +520,7 @@ struct FileMenu: View {
                 Button(fav ? "Remove from favourite folders" : "Add to favourite folders") { model.setFavourite(!fav, paths[0]) }
                 Button("Tag everything inside…") { model.tagInsideFolder = paths[0] }
                 Button("Take a tag off everything inside…") { Tags05State.shared.sheet = .untag(paths[0]) }
+                Button("Colour and symbol…") { More05State.shared.lookFolder = paths[0] }
                 Button("Make a group of everything inside") { model.makeGroup(fromFolder: paths[0], deep: true) }
             }
             if paths.count == 1, let r = model.library.record(forPath: paths[0]), r.due != nil {
@@ -576,6 +582,7 @@ enum FileActions {
             if off { names.removeAll { $0 == tag } } else if !names.contains(tag) { names.append(tag) }
             if model.setTags(names, on: p) { model.library.touch(path: p); model.remember(p) }
         }
+        model.log(off ? .untagged : .tagged, off ? "Took off the tag \(tag)" : "Tagged \(tag)", paths)
         model.save()
         model.tick += 1
     }
@@ -671,6 +678,7 @@ struct StartPage: View {
                         ForEach(searches) { SearchTile(search: $0) }
                     }
                 }
+                PeopleStart05()
                 PageHeading(title: "Tags", symbol: "tag.fill", colour: Palette.tags,
                             subtitle: model.readingTags ? "Reading the tags of iCloud Drive…" : "Apple's own tags, the same as in Finder.") {
                     if model.allTags.count > 1 {

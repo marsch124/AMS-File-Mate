@@ -39,7 +39,9 @@ struct Thumb: View {
     var body: some View {
         let icon = Icons.icon(for: entry, model: model)
         Group {
-            if let image {
+            if entry.isFolder, let look = model.library.look(ofFolder: entry.path) {
+                FolderLookMark05(look: look, size: size)   // 0.5: the folder's own symbol and colour
+            } else if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: size > 30 ? 4 : 2))
             } else {

@@ -289,11 +289,13 @@ final class FinderPanel: NSObject, NSWindowDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        FollowFinder05.shared.shown(self)
     }
 
     func close() {
         window?.orderOut(nil)
         state.content = nil
+        FollowFinder05.shared.closed()
     }
 
     /// Makes the panel as tall as its content, kept on its screen. Done a step later, and only for a real change.
@@ -330,7 +332,11 @@ struct PanelView: View {
         PanelFrame(resize: resize) {
             switch state.content {
             case .details(let draft):
-                DetailsView(draft: draft, close: close).id(draft.id)
+                // 0.5: the "Follow Finder" pin; with it on, Save keeps the panel open.
+                VStack(alignment: .leading, spacing: 0) {
+                    FollowFinderBar05()
+                    DetailsView(draft: draft, close: { FollowFinder05.shared.close(draft, close) }).id(draft.id)
+                }
             case .message(let title, let text, let settingsButton):
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {

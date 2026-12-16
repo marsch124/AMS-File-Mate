@@ -86,6 +86,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
             model.remember(p)
         }
         // The latest used, for the one-click chips.
+        model.logDetails05(self, added: added, removed: removed)
         Recents.shared.used(tags: added, groups: Array(groups.subtracting(initialGroups)),
                             links: links.filter { l in !initialLinks.contains { $0.kind == l.kind && $0.target == l.target } }.reversed())
         Tags05.logDetails(model, paths: paths, added: added, removed: removed)
@@ -443,10 +444,13 @@ struct DetailsView: View {
     private var linksPart: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !addingLink {
-                Button { addingLink = true; focus = .link } label: { addButton("Link", Palette.links, key: "⌘L") }
-                    .buttonStyle(.plain).focusable(false)
-                    .keyboardShortcut("l", modifiers: .command)
-                    .accessibilityIdentifier("addLink")
+                HStack(spacing: 6) {
+                    Button { addingLink = true; focus = .link } label: { addButton("Link", Palette.links, key: "⌘L") }
+                        .buttonStyle(.plain).focusable(false)
+                        .keyboardShortcut("l", modifiers: .command)
+                        .accessibilityIdentifier("addLink")
+                    PersonLinkButton05 { addLink($0) }   // 0.5: a person from Contacts
+                }
             } else {
                 linkForm
             }

@@ -520,6 +520,7 @@ extension AppModel {
             keepUndo(step)
             Recents.shared.used(folders: [folder])
             for p in moved { library.touch(path: p); remember(p) }
+            log(.putAway, "Put away in \(folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent)", moved)
             save(); tick += 1
             detailsPaths = moved
         }
