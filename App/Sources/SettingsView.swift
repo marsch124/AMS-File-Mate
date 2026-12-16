@@ -1,0 +1,223 @@
+import SwiftUI
+import AppKit
+import FileMateCore
+
+struct SettingsPage: View {
+    enum Tab: String, CaseIterable { case general, guide, news
+        var title: String { self == .general ? "General" : self == .guide ? "How it works" : "What's new" }
+    }
+    @EnvironmentObject var model: AppModel
+    @AppStorage("settingsTab") private var tabName = Tab.general.rawValue
+
+    private var tab: Tab { Tab(rawValue: tabName) ?? .general }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageHeading(title: "Settings", symbol: "gearshape.fill", colour: Palette.settings,
+                        subtitle: "AMS File Mate \(Guide.version) (\(Guide.build))") {
+                Picker("", selection: $tabName) {
+                    ForEach(Tab.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .accessibilityIdentifier("settingsTabs")
+            }
+            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
+            Divider()
+            ScrollView {
+                Group {
+                    switch tab {
+                    case .general: GeneralSettings()
+                    case .guide: GuideView()
+                    case .news: NewsView()
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .accessibilityIdentifier("settingsPage")
+    }
+}
+
+struct GeneralSettings: View {
+    @EnvironmentObject var model: AppModel
+    @State private var keyOn = FinderKey.wanted
+    @State private var keyWorking = true
+    @State private var loginOn = false
+    @State private var loginProblem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            part("keyboard.fill", Palette.groups, "The Finder key") {
+                Toggle("\(FinderKey.words) opens a small panel for the files selected in Finder", isOn: $keyOn)
+                    .onChange(of: keyOn) { _, on in
+                        FinderKey.wanted = on
+                        FinderKey.shared.apply()
+                        keyWorking = !on || FinderKey.shared.working
+                    }
+                    .accessibilityIdentifier("finderKeySwitch")
+                if !keyWorking {
+                    Text("\(FinderKey.words) is taken by another app, so it does not work here.").font(.callout).foregroundStyle(Palette.remove)
+                }
+                Text("The key works while AMS File Mate is open; its window may be closed. The first time, the Mac asks whether the app may ask Finder: choose Allow.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            part("power", Palette.recent, "Start") {
+                Toggle("Open AMS File Mate when the Mac starts", isOn: $loginOn)
+                    .onChange(of: loginOn) { _, on in
+                        guard on != LoginStart.isOn else { return }
+                        loginProblem = LoginStart.set(on)
+                        loginOn = LoginStart.isOn
+                    }
+                    .accessibilityIdentifier("loginSwitch")
+                if let loginProblem { Text(loginProblem).font(.callout).foregroundStyle(Palette.remove) }
+            }
+            part("tag.fill", Palette.tags, "Tags") {
+                Text(model.readingTags ? "Reading the tags of iCloud Drive…"
+                     : "\(model.allTags.count) tags on \(Set(model.tagIndex.values.joined()).count) files in iCloud Drive.")
+                Button { model.readAllTags() } label: { Label("Read tags again", systemImage: "arrow.clockwise") }
+                    .disabled(model.readingTags)
+                Text("The app reads the tags when it opens. Press this after you tagged many files in Finder.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            part("icloud.fill", Palette.folders, "Where things are kept") {
+                Text("Your files stay where they are in iCloud Drive. The app never copies them.")
+                Text("Tags are Apple's own and sit on the files.")
+                Text("Groups, notes and links are in one small file: iCloud Drive › AMS File Mate › library.json. It follows to your other devices.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("A safety copy of that file is kept on this Mac each day, the last 14.").foregroundStyle(.secondary).font(.callout)
+                Button { NSWorkspace.shared.activateFileViewerSelecting([model.store.fileURL]) } label: { Label("Show the file in Finder", systemImage: "arrow.up.forward.square") }
+                    .disabled(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
+            }
+        }
+        .onAppear {
+            keyWorking = !FinderKey.wanted || FinderKey.shared.working || model.isDemo
+            loginOn = LoginStart.isOn
+        }
+    }
+
+    private func part<Content: View>(_ symbol: String, _ colour: Color, _ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            ColourSquare(symbol: symbol, colour: colour, size: 26)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline).foregroundStyle(colour)
+                content()
+            }
+        }
+    }
+}
+
+// MARK: - How it works
+
+struct GuideView: View {
+    @State private var big: GuidePart?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("AMS File Mate is a layer on top of your iCloud Drive folders: tags, groups, notes and links. Your files stay where they are.")
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(GuideData.parts) { part in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        ColourSquare(symbol: part.symbol, colour: part.colour, size: 26)
+                        Text(part.title).font(.headline).foregroundStyle(part.colour)
+                    }
+                    if let picture = part.picture {
+                        Button { big = part } label: {
+                            GuidePicture(name: picture, marks: part.marks).frame(maxWidth: 560)
+                        }
+                        .buttonStyle(.plain).help("Click to see it bigger")
+                    }
+                    ForEach(part.lines) { line in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            if let n = line.number { NumberCircle(number: n, size: 16) } else { Text("•").foregroundStyle(part.colour) }
+                            Text(line.text).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    ColourSquare(symbol: "signpost.right.fill", colour: Palette.guide, size: 26)
+                    Text("Signs in this app").font(.headline).foregroundStyle(Palette.guide)
+                }
+                ForEach(GuideData.signs) { sign in
+                    HStack(alignment: .center, spacing: 10) {
+                        sign.sample.frame(width: 96, alignment: .leading)
+                        Text(sign.meaning).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .accessibilityIdentifier("signs")
+        }
+        .sheet(item: $big) { part in
+            VStack(spacing: 10) {
+                if let picture = part.picture { GuidePicture(name: picture, marks: part.marks) }
+                Button { big = nil } label: { HStack { Text("Done"); KeyHint(key: "esc") }.frame(width: 160) }
+                    .buttonStyle(.borderedProminent).tint(part.colour).keyboardShortcut(.cancelAction).controlSize(.large)
+            }
+            .padding(14)
+            .frame(width: 980)
+        }
+        .accessibilityIdentifier("guideView")
+    }
+}
+
+struct NumberCircle: View {
+    let number: Int
+    var size: CGFloat = 22
+    var body: some View {
+        Text("\(number)").font(.system(size: size * 0.62, weight: .bold)).foregroundStyle(.white)
+            .frame(width: size, height: size).background(Circle().fill(Color(red: 0.85, green: 0.16, blue: 0.35)))
+    }
+}
+
+struct GuidePicture: View {
+    @Environment(\.colorScheme) private var scheme
+    let name: String
+    let marks: [(number: Int, x: Double, y: Double)]
+
+    var body: some View {
+        let file = "\(name)-\(scheme == .dark ? "night" : "day")"
+        if let image = Bundle.main.image(forResource: file) {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                .overlay(GeometryReader { geo in
+                    ForEach(marks, id: \.number) { mark in
+                        NumberCircle(number: mark.number, size: max(18, geo.size.width * 0.032))
+                            .position(x: geo.size.width * mark.x, y: geo.size.height * mark.y)
+                    }
+                })
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.35)))
+        } else {
+            Text("The picture \"\(file)\" is missing from the app.").font(.callout).foregroundStyle(Palette.remove)
+        }
+    }
+}
+
+// MARK: - What's new
+
+struct NewsView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(GuideData.releases) { release in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("Version \(release.version)").font(.headline).foregroundStyle(Palette.news)
+                        Text(release.date).font(.callout).foregroundStyle(.secondary)
+                    }
+                    ForEach(release.sections, id: \.heading) { section in
+                        Text(section.heading).font(.subheadline.weight(.semibold))
+                        ForEach(section.items, id: \.self) { item in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("•").foregroundStyle(Palette.news)
+                                Text(item).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("newsView")
+    }
+}

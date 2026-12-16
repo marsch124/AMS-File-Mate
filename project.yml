@@ -1,0 +1,51 @@
+name: AMSFileMate
+options:
+  bundleIdPrefix: com.schabbauer
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+packages:
+  FileMateCore:
+    path: Core
+targets:
+  AMSFileMate:
+    type: application
+    platform: macOS
+    sources:
+      - App/Sources
+      - App/Resources
+    info:
+      path: App/Config/Info.plist
+      properties:
+        CFBundleDisplayName: AMS File Mate
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleIconFile: AppIcon
+        NSAppleEventsUsageDescription: AMS File Mate asks Finder which files you have selected, so the small panel can show them.
+        NSDocumentsFolderUsageDescription: AMS File Mate shows the files of your iCloud Drive, which can include Documents.
+        NSDesktopFolderUsageDescription: AMS File Mate shows the files of your iCloud Drive, which can include the Desktop.
+        NSFileProviderDomainUsageDescription: AMS File Mate shows the files of your iCloud Drive and keeps its groups, notes and links there.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.schabbauer.AMSFileMate
+            CFBundleURLSchemes: [amsfilemate]
+        LSApplicationCategoryType: public.app-category.productivity
+    settings:
+      base:
+        PRODUCT_NAME: AMS File Mate
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: Apple Development
+        DEVELOPMENT_TEAM: D24ENP83QQ
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: FileMateCore
+schemes:
+  AMS File Mate:
+    build:
+      targets:
+        AMSFileMate: all
+    run:
+      config: Release

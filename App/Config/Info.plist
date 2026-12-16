@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>AMS File Mate</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.schabbauer.AMSFileMate</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>amsfilemate</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>AMS File Mate asks Finder which files you have selected, so the small panel can show them.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>AMS File Mate shows the files of your iCloud Drive, which can include the Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>AMS File Mate shows the files of your iCloud Drive, which can include Documents.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>AMS File Mate shows the files of your iCloud Drive and keeps its groups, notes and links there.</string>
+</dict>
+</plist>
