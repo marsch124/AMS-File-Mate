@@ -89,6 +89,8 @@ final class AppModel: ObservableObject {
     @Published var templateEdit: NoteTemplate?
     @Published var calendarMonth = Date()
     @Published var copyProgress: String?
+    /// 0.5: History changed (the History page reads again).
+    @Published var historyTick = 0
     /// Where files from the Inbox were put away (this Mac only), for the one-click suggestion.
     var inboxMemory = InboxMemory()
     var screenshotsRunning = false
@@ -119,7 +121,8 @@ final class AppModel: ObservableObject {
         }
         rootMissing = !fm.fileExists(atPath: root.path)
         loadLibrary()
-        if isDemo { Demo.fill(self) }
+        History.shared.start(demo: isDemo)
+        if isDemo { Demo.fill(self); Demo.fill05Groups(self); Demo.fill05Tags(self); Demo.fill05Inbox(self); Demo.fill05More(self) }
         heal()
         readAllTags()
         loadInboxMemory()
@@ -148,8 +151,11 @@ final class AppModel: ObservableObject {
     func save(keepsUndo: Bool = false) {
         if !undoArmed && !keepsUndo { undoStep = nil }
         bookmarks.flush()
+        stampThisMac05()
         do {
             try store.save(&library)
+            syncCalendar05()
+            refreshWidgets05()
         } catch LibraryStore.SaveError.newerFormat {
             storeProblem = "Not saved: your groups, notes and links were saved by a newer AMS File Mate on another Mac. Update this Mac's app."
         } catch LibraryStore.SaveError.unreadable {
@@ -392,6 +398,7 @@ final class AppModel: ObservableObject {
         }
         step.moves.append((now: url(target), back: url(path)))
         followMove(from: path, to: target)
+        log(.renamed, "Renamed from \((path as NSString).lastPathComponent)", [target])
         keepUndo(step)
         say("Renamed to \(name)", undo: true)
         return nil
@@ -423,7 +430,10 @@ final class AppModel: ObservableObject {
             }
         }
         let place = folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent
-        if moved > 0 { keepUndo(step); Recents.shared.used(folders: [folder]) }
+        if moved > 0 {
+            keepUndo(step); Recents.shared.used(folders: [folder])
+            log(.moved, "Moved to \(place)", step.moves.compactMap { path(of: $0.now) })
+        }
         if problems.isEmpty {
             say(moved == 1 ? "Moved to \(place)" : "Moved \(moved) to \(place)", undo: true)
         } else {
@@ -470,7 +480,7 @@ final class AppModel: ObservableObject {
             }
         }
         tagCache = [:]
-        if done > 0 { keepUndo(step) }
+        if done > 0 { keepUndo(step); log(.removed, "Removed (to the Mac's Trash)", paths.filter { !$0.isEmpty && !isFixed($0) }) }
         save()
         tick += 1
         if problems.isEmpty {

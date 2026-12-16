@@ -53,6 +53,10 @@
 	<string>public.app-category.productivity</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>AMS File Mate asks Finder which files you have selected and puts your notes in Finder's comments; it asks Safari for the page that is open, to link to it.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>AMS File Mate puts your due files and groups into its own calendar "AMS File Mate", as all-day items, and keeps them up to date.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>AMS File Mate lets you link a file to a person from Contacts, and shows all files of that person.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>AMS File Mate shows the files of your iCloud Drive, which can include the Desktop.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

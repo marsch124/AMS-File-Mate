@@ -41,6 +41,10 @@ targets:
           - CFBundleURLName: com.schabbauer.AMSFileMate
             CFBundleURLSchemes: [amsfilemate]
         LSApplicationCategoryType: public.app-category.productivity
+        # 0.5: due files and groups as all-day items in the Mac's Calendar app (only when switched on in Settings).
+        NSCalendarsFullAccessUsageDescription: AMS File Mate puts your due files and groups into its own calendar "AMS File Mate", as all-day items, and keeps them up to date.
+        # 0.5: link a file to a person from Contacts.
+        NSContactsUsageDescription: AMS File Mate lets you link a file to a person from Contacts, and shows all files of that person.
         # Finder › right-click › File Mate… (a Service). Services cannot show ⌃⌥G as their key, so the key is in the name.
         NSServices:
           - NSMenuItem:
@@ -60,8 +64,8 @@ targets:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.4.3"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "0.5"
+        CURRENT_PROJECT_VERSION: "9"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ

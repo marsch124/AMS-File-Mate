@@ -269,7 +269,7 @@ extension Library {
     public func unusedTags(onFiles used: Set<String>) -> [String] {
         let have = Set(used.map { $0.lowercased() })
         var out: [String] = []
-        let named = liveRules.map(\.tag) + liveSearches.flatMap(\.filter.tags) + liveTagSets.flatMap(\.tags)
+        let named = liveRules.map(\.tag) + liveSearches.flatMap(\.filter.tags) + liveTagSets.flatMap(\.tags) + liveNameRules.map(\.tag)
         for t in named where !have.contains(t.lowercased()) && !out.contains(where: { $0.lowercased() == t.lowercased() }) { out.append(t) }
         return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
@@ -278,6 +278,7 @@ extension Library {
     public mutating func forgetTag(_ name: String, now: Date = Date()) {
         let low = name.lowercased()
         for i in rules.indices where !rules[i].removed && rules[i].tag.lowercased() == low { rules[i].removed = true; rules[i].changed = now }
+        for i in nameRules.indices where !nameRules[i].removed && nameRules[i].tag.lowercased() == low { nameRules[i].removed = true; nameRules[i].changed = now }
         for i in searches.indices where searches[i].filter.tags.contains(where: { $0.lowercased() == low }) {
             searches[i].filter.tags.removeAll { $0.lowercased() == low }; searches[i].changed = now
         }

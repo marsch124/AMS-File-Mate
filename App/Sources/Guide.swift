@@ -196,6 +196,9 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.5", date: "16 December 2026", sections: [
+            ("New", ["(filled in at the end)"]),
+        ]),
         Release(version: "0.4.3", date: "16 December 2026", sections: [
             (heading: "Fixed", items: [
                 "The weekly tidy reminder now comes every week by itself, on your day and hour, even when AMS File Mate has not been opened that week. Before, it was only planned one week ahead, so it skipped a week whenever the app stayed closed.",

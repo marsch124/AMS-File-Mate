@@ -774,6 +774,7 @@ enum LinkLook {
         case .folder: return "folder"
         case .web: return "globe"
         case .app: return "arrow.up.forward.app"
+        case .person: return "person.crop.circle"
         }
     }
 
@@ -794,6 +795,12 @@ enum LinkLook {
                 return "No app on this Mac opens this kind of link."
             }
             return NSWorkspace.shared.open(url) ? nil : "The Mac could not open this link."
+        case .person:
+            // 0.5: the person's card in Contacts.
+            guard let url = URL(string: "addressbook://" + (link.target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")) else {
+                return "This card cannot be opened."
+            }
+            return NSWorkspace.shared.open(url) ? nil : "Contacts could not open \(link.title)."
         }
     }
 }

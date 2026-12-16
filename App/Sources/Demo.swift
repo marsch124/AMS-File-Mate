@@ -277,6 +277,10 @@ enum Pictures {
                     model.page = .settings
                     await shot("check-settings-\(tab.rawValue)", main)
                 }
+                await shots05Groups(shot, main: main, panel: panel)
+                await shots05Tags(shot, main: main, panel: panel)
+                await shots05Inbox(shot, main: main, panel: panel)
+                await shots05More(shot, main: main, panel: panel)
                 model.page = .start
                 if let g = model.library.liveGroups.first(where: { $0.name == "Summer house" }) { model.groupEdit = GroupEdit(g) }
                 try? await Task.sleep(nanoseconds: 600_000_000)
@@ -296,6 +300,7 @@ enum Pictures {
                 await shot("check-panel-message", panel.panelWindow)
                 panel.close()
             }
+            print(Pictures.missing.isEmpty ? "SCREEN CHECKS ALL OK" : "SCREEN CHECKS MISSING: \(Pictures.missing.joined(separator: ", "))")
             NSApp.terminate(nil)
         }
     }

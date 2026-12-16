@@ -123,6 +123,10 @@ struct GeneralSettings: View {
                         .font(.callout).foregroundStyle(Palette.remove).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            GroupsSettings05()
+            TagsSettings05()
+            InboxSettings05()
+            MoreSettings05()
             part("doc.text.fill", Palette.templates, "Note templates") {
                 Text("Ready text for a note: in Details, Note › Template. Click one to change it.")
                     .font(.callout).foregroundStyle(.secondary)

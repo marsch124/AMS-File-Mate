@@ -304,6 +304,10 @@ extension Library {
             searches[i].changed = now
         }
         tagSetsRenamed(from: old, to: new, now: now)
+        tagNestsRenamed(from: old, to: new, now: now)
+        for i in nameRules.indices where !nameRules[i].removed && nameRules[i].tag.lowercased() == old.lowercased() {
+            nameRules[i].tag = new; nameRules[i].changed = now
+        }
     }
 
     /// Undo: puts back every record, group, search and rule as it was in `before`. What changed since gets a new
@@ -328,6 +332,11 @@ extension Library {
         back(&tagSets, before.tagSets, stamp: { $0.changed = now }, drop: { $0.removed = true })
         back(&templates, before.templates, stamp: { $0.changed = now }, drop: { $0.removed = true })
         back(&folderPins, before.folderPins, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&groupTemplates, before.groupTemplates, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&nameRules, before.nameRules, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&tagNests, before.tagNests, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&putAwayRules, before.putAwayRules, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&folderLooks, before.folderLooks, stamp: { $0.changed = now }, drop: { $0.removed = true })
     }
 }
 
