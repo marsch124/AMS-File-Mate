@@ -411,6 +411,16 @@ folders).
 - Tests: `swift test --package-path Core` (rules, joining two Macs, storage, tags on a real temporary file; since 0.2
   `PicksTests`: latest 5, a tag's stable colour, what Rename selects, filtering by typing).
 
+## Added in 0.4.2
+
+**Finder right-click "File Mate: tag set or group…"** (the 0.4.1 Service renamed; `NSMessage` stays `tagSetFileMate`).
+The menu (`TagSetMenu`): grey line with the file's name or "N files"; grey line for files outside iCloud Drive; grey
+heading "Put a tag set on" with the sets (as 0.4.1); grey heading "Put in a group" with every active group (not archived),
+by name, its SF Symbol in its colour; a tick (menu state on) when every clicked file is already in it — a click then
+takes them out, otherwise puts them in (`setMember`, one Undo step, window line + Mac notification "Put in a group" /
+"Taken out of a group"); "New group…" brings the app to the front (opens the main window again through `WindowOpener`
+when it was closed) with the group editor, the files in `addPaths`; Cancel.
+
 ## Added in 0.4.1
 
 **Calendar Done tick**: each Calendar item on its real due day (not the paler later returns of a repeating one) has a

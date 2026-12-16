@@ -15,6 +15,7 @@ struct FileMateApp: App {
         Window("AMS File Mate", id: "main") {
             MainView()
                 .environmentObject(model)
+                .background(WindowOpenerCatcher())
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     model.cameToFront()
                 }
@@ -77,8 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.show(for: urls)
     }
 
-    /// 0.4.1: Finder › right-click › File Mate: tag set…: a small menu of the tag sets at the mouse;
-    /// a click puts that set's tags (and its group) on the files clicked on. Files outside iCloud Drive are left out.
+    /// 0.4.1: Finder › right-click › File Mate: tag set or group… (0.4.2: groups too): a small menu at the mouse;
+    /// a click puts a tag set on the files, or puts them in a group (or takes them out). Files outside iCloud Drive are left out.
     @objc func tagSetFileMate(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
         TagSetMenu.shared.show(for: urls)
@@ -437,6 +438,7 @@ final class TagSetMenu: NSObject {
     static let shared = TagSetMenu()
     private var paths: [String] = []
     private var outside = 0
+    fileprivate var currentPaths: [String] { paths }
 
     func show(for urls: [URL]) {
         let model = AppModel.shared
@@ -448,7 +450,7 @@ final class TagSetMenu: NSObject {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let head = NSMenuItem(title: paths.isEmpty ? "No file here is in iCloud Drive" :
-                                (paths.count == 1 ? "Put a tag set on \((paths[0] as NSString).lastPathComponent)" : "Put a tag set on \(paths.count) files"),
+                                (paths.count == 1 ? "\((paths[0] as NSString).lastPathComponent)" : "\(paths.count) files"),
                               action: nil, keyEquivalent: "")
         head.isEnabled = false
         menu.addItem(head)
@@ -459,6 +461,9 @@ final class TagSetMenu: NSObject {
             menu.addItem(note)
         }
         menu.addItem(.separator())
+        let setsHead = NSMenuItem(title: "Put a tag set on", action: nil, keyEquivalent: "")
+        setsHead.isEnabled = false
+        menu.addItem(setsHead)
         if sets.isEmpty {
             let none = NSMenuItem(title: "No tag sets yet. Make one in AMS File Mate › Tags.", action: nil, keyEquivalent: "")
             none.isEnabled = false
@@ -478,6 +483,29 @@ final class TagSetMenu: NSObject {
                 menu.addItem(item)
             }
         }
+        // 0.4.2: groups. A tick = every file is in it already; a click then takes them out.
+        menu.addItem(.separator())
+        let groupsHead = NSMenuItem(title: "Put in a group", action: nil, keyEquivalent: "")
+        groupsHead.isEnabled = false
+        menu.addItem(groupsHead)
+        for g in model.library.activeGroups {
+            let all = !paths.isEmpty && paths.allSatisfy { p in model.library.groups(ofPath: p).contains { $0.id == g.id } }
+            let item = NSMenuItem(title: g.name, action: #selector(pickGroup(_:)), keyEquivalent: "")
+            item.target = self
+            item.isEnabled = !paths.isEmpty
+            item.representedObject = g.id.uuidString
+            item.state = all ? .on : .off
+            item.toolTip = all ? "Already in this group. Click to take them out." : "Click to put them in this group. Nothing is moved."
+            let image = NSImage(systemSymbolName: g.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [NSColor(Palette.colour(named: g.colour))]))
+            item.image = image
+            menu.addItem(item)
+        }
+        let newGroup = NSMenuItem(title: "New group…", action: #selector(makeGroup), keyEquivalent: "")
+        newGroup.target = self
+        newGroup.isEnabled = !paths.isEmpty
+        newGroup.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        menu.addItem(newGroup)
         menu.addItem(.separator())
         let cancel = NSMenuItem(title: "Cancel", action: nil, keyEquivalent: "")
         cancel.isEnabled = true
@@ -500,8 +528,48 @@ final class TagSetMenu: NSObject {
     }
 }
 
+extension TagSetMenu {
+    @objc fileprivate func pickGroup(_ sender: NSMenuItem) {
+        let model = AppModel.shared
+        guard let raw = sender.representedObject as? String, let id = UUID(uuidString: raw),
+              let g = model.library.activeGroups.first(where: { $0.id == id }), !currentPaths.isEmpty else { return }
+        let out = sender.state == .on
+        model.setMember(currentPaths, of: id, member: !out)
+        model.tick += 1
+        let n = currentPaths.count
+        let what = n == 1 ? (currentPaths[0] as NSString).lastPathComponent : "\(n) files"
+        let words = out ? "\(what) taken out of \(g.name)." : "\(what) put in \(g.name)."
+        model.say(words, undo: true)
+        let content = UNMutableNotificationContent()
+        content.title = out ? "Taken out of a group" : "Put in a group"
+        content.body = words
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "group-\(UUID().uuidString)", content: content, trigger: nil))
+    }
+
+    /// New group…: the app comes to the front with the group editor; the files go in once it is saved.
+    @objc fileprivate func makeGroup() {
+        let model = AppModel.shared
+        guard !currentPaths.isEmpty else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        // The window may be closed: open it again, then show the group editor in it.
+        if let w = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }) { w.makeKeyAndOrderFront(nil) } else { WindowOpener.open?() }
+        model.search = ""
+        model.groupEdit = GroupEdit(addPaths: currentPaths)
+    }
+}
+
 private extension NSAttributedString {
     func appending(_ other: NSAttributedString) -> NSAttributedString {
         let m = NSMutableAttributedString(attributedString: self); m.append(other); return m
+    }
+}
+
+/// 0.4.2: keeps SwiftUI's "open the main window" at hand for code outside the views (Finder's right-click menu).
+@MainActor enum WindowOpener { static var open: (() -> Void)? }
+
+private struct WindowOpenerCatcher: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Color.clear.onAppear { WindowOpener.open = { openWindow(id: "main") } }
     }
 }

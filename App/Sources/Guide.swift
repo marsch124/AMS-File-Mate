@@ -126,7 +126,7 @@ enum GuideData {
             GuideLine(3, "Linked from: files that link to this one."),
             GuideLine(4, "Tick box (⌘K) starts a tick list in the note; Dictate (⇧⌘D) lets you speak it."),
             GuideLine(5, "Tag sets: one click puts several tags and a group on."),
-            GuideLine("In Finder, right-click files › File Mate: tag set… shows your tag sets at the mouse; a click puts one on, no panel needed."),
+            GuideLine("In Finder, right-click files › File Mate: tag set or group… shows your tag sets and groups at the mouse; a click puts a set on or the files in a group, no panel needed."),
             GuideLine("Note › Template puts in a ready text, such as Invoice."),
             GuideLine("Further down, Due date (⇧⌘U): a reminder at 9 that morning. Once, every month or every year; Done moves it on."),
             GuideLine(6, "Nothing changes until Save (⌘↩). Cancel (Esc) leaves all as it was."),
@@ -196,6 +196,17 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.4.2", date: "16 December 2026", sections: [
+            (heading: "New", items: [
+                "Finder's right-click item File Mate: tag set or group… now has your groups too, under \"Put in a group\", each with its picture in its colour. One click puts the files in that group; nothing is moved.",
+                "A tick in front of a group: every clicked file is in it already. A click then takes them out again. ⌘Z in the app takes either back.",
+                "New group… at the end opens the group editor in the app; the files go in once you save. It opens the window again if it was closed.",
+            ]),
+            (heading: "Changed", items: [
+                "The right-click item was called File Mate: tag set… in 0.4.1; it is now File Mate: tag set or group…. The menu's first grey line names the file (or says how many files), then \"Put a tag set on\" and \"Put in a group\" head the two parts.",
+                "How it works › Details and the Finder panel says so.",
+            ]),
+        ]),
         Release(version: "0.4.1", date: "16 December 2026", sections: [
             (heading: "New", items: [
                 "Calendar: each due file and group has a small tick at its end. Click it to mark the day done: a repeating one moves on to its next date, a single one loses its date. ⌘Z takes it back.",

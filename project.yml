@@ -50,7 +50,7 @@ targets:
             NSSendFileTypes: [public.item]
             NSRequiredContext: {}
           - NSMenuItem:
-              default: "File Mate: tag set…"
+              default: "File Mate: tag set or group…"
             NSMessage: tagSetFileMate
             NSPortName: AMS File Mate
             NSSendFileTypes: [public.item]
@@ -60,8 +60,8 @@ targets:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.4.1"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "0.4.2"
+        CURRENT_PROJECT_VERSION: "7"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
