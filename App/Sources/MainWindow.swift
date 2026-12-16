@@ -19,6 +19,8 @@ struct GroupEdit: Identifiable {
     /// 0.3.1: the group's due date; 0.4: whether it comes back.
     var due: Date?
     var repeats: Repeat = .never
+    /// 0.5: a reminder this many days before the due date too (0 = only on the day).
+    var remindDays = 0
 
     init(groupID: UUID? = nil, name: String = "", colour: String = "violet", symbol: String = "square.stack.3d.up",
          addPaths: [String] = [], parent: UUID? = nil) {
@@ -28,7 +30,7 @@ struct GroupEdit: Identifiable {
     /// The editor for a group as it is.
     init(_ g: FileGroup) {
         self.init(groupID: g.id, name: g.name, colour: g.colour, symbol: g.symbol, parent: g.parent)
-        note = g.note; cover = g.cover; due = g.due; repeats = g.repeats
+        note = g.note; cover = g.cover; due = g.due; repeats = g.repeats; remindDays = g.remindDaysBefore
     }
 }
 
@@ -85,6 +87,7 @@ struct MainView: View {
         }
         .sheet(item: $model.tagSetEdit) { set in TagSetSheet(set: set) }
         .sheet(item: $model.templateEdit) { t in TemplateSheet(template: t) }
+        .groups05Sheets()
         .onChange(of: model.page) { _, _ in model.filter = ListFilter() }
         .confirmationDialog(removeTitle, isPresented: Binding(get: { model.removing != nil }, set: { if !$0 { model.removing = nil } })) {
             Button("Remove", role: .destructive) {
@@ -372,6 +375,7 @@ struct GroupTile: View {
             }
             .foregroundStyle(colour)
             .padding(.horizontal, 10).padding(.vertical, 8)
+            .overlay(alignment: .bottom) { ChecklistBar05(group: group, colour: colour) }
             .background(RoundedRectangle(cornerRadius: 9).fill(colour.opacity(over ? 0.32 : 0.15)))
             .contentShape(Rectangle())
         }
@@ -387,6 +391,7 @@ struct GroupTile: View {
                 model.keepUndo(model.startUndo(group.archived ? "Bring back" : "Archive"))
                 model.library.setArchived(!group.archived, group: group.id); model.save(); model.tick += 1; Reminders.shared.planAll(model)
             }
+            GroupMenu05(group: group)
         }
         .accessibilityIdentifier("group-\(group.name)")
     }
@@ -1115,6 +1120,7 @@ struct FileListPage: View {
                             model.library.setArchived(!g.archived, group: id); model.save(); model.tick += 1; Reminders.shared.planAll(model)
                             model.say(g.archived ? "Brought back from the archive" : "Archived. Find it on the Groups page, under Archived groups.", undo: true)
                         } label: { Label(g.archived ? "Bring back from the archive" : "Archive this group", systemImage: "archivebox") }
+                        GroupMenu05(group: g)
                     } label: { Label("Share and more", systemImage: "square.and.arrow.up") }
                     .fixedSize()
                     .accessibilityIdentifier("groupMore")
@@ -1369,6 +1375,7 @@ struct GroupEditor: View {
             HStack(spacing: 8) {
                 ColourSquare(symbol: edit.symbol, colour: colour, size: 26)
                 Text(edit.groupID == nil ? "New group" : "Edit group").font(.headline).foregroundStyle(colour)
+                if edit.groupID == nil { Spacer(minLength: 4); GroupTemplateMenu05(edit: $edit) }
             }
             HStack(alignment: .top, spacing: 8) {
                 ColourSquare(symbol: "textformat", colour: Palette.groups, size: 26)
@@ -1456,6 +1463,7 @@ struct GroupEditor: View {
                                  : "When every tick box is ticked (or you press Done), it moves on to the next date and the boxes start again.")
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
+                        EarlyReminderPicker05(days: $edit.remindDays)
                     }
                 }
             }
@@ -1511,11 +1519,13 @@ struct GroupEditor: View {
             model.library.updateGroup(id: id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: edit.cover)
             model.library.setGroupDue(edit.due, group: id)
             model.library.setGroupRepeat(edit.due == nil ? .never : edit.repeats, group: id)
+            model.library.setGroupRemindDays(edit.due == nil ? 0 : edit.remindDays, group: id)
         } else {
             let group = model.library.addGroup(name: name, colour: edit.colour, symbol: edit.symbol)
             model.library.updateGroup(id: group.id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: nil)
             model.library.setGroupDue(edit.due, group: group.id)
             model.library.setGroupRepeat(edit.due == nil ? .never : edit.repeats, group: group.id)
+            model.library.setGroupRemindDays(edit.due == nil ? 0 : edit.remindDays, group: group.id)
             for p in edit.addPaths { model.library.setMember(path: p, of: group.id, member: true); model.remember(p) }
         }
         model.save()

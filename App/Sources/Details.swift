@@ -20,6 +20,8 @@ final class DetailsDraft: ObservableObject, Identifiable {
     @Published var due: Date?
     /// 0.4: whether the due date comes back.
     @Published var repeats: Repeat = .never
+    /// 0.5: a reminder this many days before the due date too.
+    @Published var remindDays = 0
     let initialNote: String
     /// Groups made in this window; they go again on Cancel.
     var createdGroups: [UUID] = []
@@ -48,6 +50,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
         initialNote = record?.note ?? ""
         due = record?.due
         repeats = record?.repeats ?? .never
+        remindDays = record?.remindDaysBefore ?? 0
     }
 
     /// Cancel: a group made here and not saved goes again.
@@ -79,6 +82,8 @@ final class DetailsDraft: ObservableObject, Identifiable {
             if record?.due != due { model.library.setDue(due, path: paths[0]) }
             let wanted: Repeat = due == nil ? .never : repeats
             if (record?.repeats ?? .never) != wanted { model.library.setRepeat(wanted, path: paths[0]) }
+            let early = due == nil ? 0 : remindDays
+            if (model.library.record(forPath: paths[0])?.remindDaysBefore ?? 0) != early { model.library.setRemindDays(early, path: paths[0]) }
             model.writeFinderComment(paths[0], note: cleanNote, oldNote: initialNote.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         for p in paths {
@@ -192,11 +197,12 @@ struct DetailsView: View {
                         if draft.due != nil {
                             HStack(spacing: 6) {
                                 RepeatPicker(repeats: $draft.repeats)
+                                EarlyReminderPicker05(days: $draft.remindDays)
                                 if model.library.record(forPath: draft.paths[0])?.due != nil {
                                     DoneButton(repeats: model.library.record(forPath: draft.paths[0])?.repeats ?? .never) {
                                         model.markDone(path: draft.paths[0])
                                         let r = model.library.record(forPath: draft.paths[0])
-                                        draft.due = r?.due; draft.repeats = r?.repeats ?? .never
+                                        draft.due = r?.due; draft.repeats = r?.repeats ?? .never; draft.remindDays = r?.remindDaysBefore ?? 0
                                     }
                                 }
                             }
