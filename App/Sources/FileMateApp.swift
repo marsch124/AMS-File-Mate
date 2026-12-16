@@ -108,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.search = ""
                 if model.entry(path).exists { model.detailsPaths = [path] } else { model.say("\((path as NSString).lastPathComponent) was not found. It may have been moved or removed.", error: true) }
             case "panel": panel.showForFinderSelection()
+            case "due": model.openDue05(url)   // 0.5: the link in an item of the Calendar app
             case "page":
                 // 0.5: a desktop widget opens a page; the window may be closed, so open it again.
                 NSApp.activate(ignoringOtherApps: true)

@@ -667,6 +667,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Plans every reminder again: one at 9 in the morning of each due day still to come, and the weekly tidy.
     func planAll(_ model: AppModel) {
         guard !model.isDemo else { return }
+        model.syncCalendar05()   // 0.5: also at start and every hour; returns at once when nothing changed
         let due = model.library.dueFiles
         let dueGroups = model.library.dueGroups
         let tidy = Self.tidyOn
@@ -676,30 +677,20 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         ask {
             let centre = UNUserNotificationCenter.current()
             centre.removeAllPendingNotificationRequests()
-            let cal = Calendar.current
+            // 0.5: each due date also gets its earlier reminder when one is chosen ("Due in 7 days: …").
             for record in due.prefix(60) {
-                guard let day = record.due, var when = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day), when > Date().addingTimeInterval(-60) else { continue }
-                if when < Date() { when = Date().addingTimeInterval(5) }
-                let content = UNMutableNotificationContent()
-                content.title = "Due today: \(record.name)" + (record.repeats == .never ? "" : " (\(record.repeats.word.lowercased()))")
-                content.body = record.hasNote ? record.note.components(separatedBy: "\n").first ?? "" : "Click to see the file in AMS File Mate."
-                content.userInfo = ["path": record.path]
-                content.sound = .default
-                let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: when)
-                centre.add(UNNotificationRequest(identifier: "due-\(record.id.uuidString)", content: content,
-                                                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+                guard let day = record.due else { continue }
+                Reminders.planDue05(centre, id: "due-\(record.id.uuidString)", day: day, daysBefore: record.remindDaysBefore, name: record.name,
+                                    dayTitle: "Due today: \(record.name)" + (record.repeats == .never ? "" : " (\(record.repeats.word.lowercased()))"),
+                                    body: record.hasNote ? record.note.components(separatedBy: "\n").first ?? "" : "Click to see the file in AMS File Mate.",
+                                    userInfo: ["path": record.path])
             }
             for group in dueGroups.prefix(30) {
-                guard let day = group.due, var when = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day), when > Date().addingTimeInterval(-60) else { continue }
-                if when < Date() { when = Date().addingTimeInterval(5) }
-                let content = UNMutableNotificationContent()
-                content.title = "Due today: \(group.name)"
-                content.body = Checklist.summary(group.note).map { "\($0). Click to open the group." } ?? "Click to open the group in AMS File Mate."
-                content.userInfo = ["group": group.id.uuidString]
-                content.sound = .default
-                let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: when)
-                centre.add(UNNotificationRequest(identifier: "due-group-\(group.id.uuidString)", content: content,
-                                                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+                guard let day = group.due else { continue }
+                Reminders.planDue05(centre, id: "due-group-\(group.id.uuidString)", day: day, daysBefore: group.remindDaysBefore, name: group.name,
+                                    dayTitle: "Due today: \(group.name)",
+                                    body: Checklist.summary(group.note).map { "\($0). Click to open the group." } ?? "Click to open the group in AMS File Mate.",
+                                    userInfo: ["group": group.id.uuidString])
             }
             if tidy {
                 let content = UNMutableNotificationContent()
