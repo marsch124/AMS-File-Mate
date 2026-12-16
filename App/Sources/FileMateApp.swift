@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { panel.dataSource = QuickLook.shared; panel.delegate = QuickLook.shared }
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {}
 
-    /// Check links: amsfilemate://panel (as the Finder key), amsfilemate://page/<start|folders|tags|groups|recent|inbox|settings>,
+    /// Check links: amsfilemate://panel (as the Finder key), amsfilemate://page/<start|folders|tags|groups|recent|inbox|calendar|settings>,
     /// amsfilemate://file?path=… (0.3, a file's details: the link Copy link makes).
     /// 0.3: files dropped on the app's Dock icon open the small panel for them.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -109,6 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if model.entry(path).exists { model.detailsPaths = [path] } else { model.say("\((path as NSString).lastPathComponent) was not found. It may have been moved or removed.", error: true) }
             case "panel": panel.showForFinderSelection()
             case "page":
+                // 0.5: a desktop widget opens a page; the window may be closed, so open it again.
+                NSApp.activate(ignoringOtherApps: true)
+                if let w = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }) { w.makeKeyAndOrderFront(nil) } else { WindowOpener.open?() }
                 model.search = ""
                 switch url.lastPathComponent {
                 case "folders": model.page = .folders
@@ -116,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "groups": model.page = .groups
                 case "recent": model.page = .recent
                 case "inbox": model.page = .inbox
+                case "calendar": model.page = .calendar
                 case "settings": model.page = .settings
                 default: model.page = .start
                 }
