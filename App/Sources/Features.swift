@@ -514,16 +514,16 @@ extension AppModel {
                 inboxMemory.learn(name: item.name, folder: folder)
             } catch { problems.append("\(item.name): \(error.localizedDescription)") }
         }
-        readInbox()
         if !moved.isEmpty {
             saveInboxMemory()
-            keepUndo(step)
+            keepUndo(step)   // before readInbox, so a rule run cannot replace it
             Recents.shared.used(folders: [folder])
             for p in moved { library.touch(path: p); remember(p) }
             log(.putAway, "Put away in \(folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent)", moved)
             save(); tick += 1
             detailsPaths = moved
         }
+        readInbox()
         let place = folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent
         if problems.isEmpty { say(moved.count == 1 ? "Put away in \(place). Add its tags now." : "Put \(moved.count) away in \(place). Add their tags now.", undo: true) }
         else { say("Put away \(moved.count). Not moved — " + problems.joined(separator: " "), error: true) }

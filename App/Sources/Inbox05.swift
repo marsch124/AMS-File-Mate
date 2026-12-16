@@ -107,6 +107,8 @@ extension AppModel {
     /// Called at the end of readInbox: puts new files that match a rule away by themselves. Never overwrites.
     func applyPutAwayRules05() {
         if isDemo || Inbox05Run.busy || library.livePutAwayRules.isEmpty || inbox.isEmpty { return }
+        // A step was just kept (put away, rename, ...): never replace it. The rules run again next round.
+        if undoArmed { return }
         Inbox05Run.busy = true
         defer { Inbox05Run.busy = false }
         let fm = FileManager.default
@@ -115,7 +117,12 @@ extension AppModel {
         let step = startUndo("Put away by rules")
         var moved: [String] = []
         var words: [String] = []
+        var handled = Self.ruleHandled05
         for item in inbox {
+            if handled.contains(item.name) || Inbox05Run.named.contains(item.url.path) { continue }
+            // Not in a folder that lives in iCloud Drive (both Macs would move the same file).
+            if path(of: item.url.deletingLastPathComponent()) != nil { continue }
+            if Self.stillWriting05(item.url) { continue }
             // The longest matching word wins, as in putAwayFolder; it must be older than the file.
             let hit = rules.filter { $0.matches(name: item.name) }
                 .sorted { ($0.word.count, $1.word) > ($1.word.count, $0.word) }.first
@@ -126,20 +133,46 @@ extension AppModel {
                 try fm.moveItem(at: item.url, to: url(target))
                 step.moves.append((now: url(target), back: item.url))
                 moved.append(target)
+                handled.append(item.name)
                 if !words.contains(rule.word) { words.append(rule.word) }
             } catch { continue }
         }
         guard !moved.isEmpty else { return }
+        Self.ruleHandled05 = handled
         keepUndo(step)
         for p in moved { library.touch(path: p); remember(p) }
         log(.putAway, "Put away by your rules (\(words.joined(separator: ", ")))", moved)
         save(); tick += 1
-        readInbox()
+        readInbox()   // undoArmed is set, so no second rule run happens inside
         say(moved.count == 1 ? "Put away 1 file by your rules." : "Put away \(moved.count) files by your rules.", undo: true)
     }
 }
 
-@MainActor enum Inbox05Run { static var busy = false }
+@MainActor enum Inbox05Run {
+    static var busy = false
+    /// Files the user just named with Name this paper: rules leave them alone until the next app start.
+    static var named: Set<String> = []
+}
+
+extension AppModel {
+    /// Names a rule has moved once (per Mac). A file of such a name that comes back (Undo, dragged back) is never moved by a rule again.
+    static var ruleHandled05: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "putAwayRuleHandled") ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.suffix(500)), forKey: "putAwayRuleHandled") }
+    }
+
+    /// True while a file may still be written to (browser download, scanner, unzip): tried again next round.
+    static func stillWriting05(_ u: URL) -> Bool {
+        let ext = u.pathExtension.lowercased()
+        if ["part", "crdownload", "download", "tmp"].contains(ext) { return true }
+        let fm = FileManager.default
+        for e in ["part", "crdownload"] where fm.fileExists(atPath: u.path + "." + e) { return true }
+        let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
+        if v?.isDirectory != true, (v?.fileSize ?? 0) == 0 { return true }
+        if let m = v?.contentModificationDate, Date().timeIntervalSince(m) < 30 { return true }
+        return false
+    }
+}
 
 /// The words of a file name to start a rule with: the name without its ending, digits and dates left out.
 func ruleWord05(from name: String) -> String {
@@ -311,6 +344,7 @@ extension AppModel {
         do { try fm.moveItem(at: item.url, to: target) } catch { return "Could not rename: \(error.localizedDescription)" }
         step.moves.append((now: target, back: item.url))
         keepUndo(step)
+        Inbox05Run.named.insert(target.path)
         log(.renamed, "Named a paper: \(item.name) is now \(name)", [target.path])
         readInbox()
         say("Named \(name). It is still in the Inbox.", undo: true)
