@@ -118,8 +118,11 @@ extension AppModel {
         var moved: [String] = []
         var words: [String] = []
         var handled = Self.ruleHandled05
+        let week = Date().addingTimeInterval(-7 * 86_400)
         for item in inbox {
-            if handled.contains(item.name) || Inbox05Run.named.contains(item.url.path) { continue }
+            // A file of this name a rule moved in the last 7 days and that is back (Undo, dragged back) stays;
+            // the same name next month (a new statement) goes again.
+            if (handled[item.name] ?? .distantPast) > week || Inbox05Run.named.contains(item.url.path) { continue }
             // Not in a folder that lives in iCloud Drive (both Macs would move the same file).
             if path(of: item.url.deletingLastPathComponent()) != nil { continue }
             if Self.stillWriting05(item.url) { continue }
@@ -133,18 +136,20 @@ extension AppModel {
                 try fm.moveItem(at: item.url, to: url(target))
                 step.moves.append((now: url(target), back: item.url))
                 moved.append(target)
-                handled.append(item.name)
+                handled[item.name] = Date()
                 if !words.contains(rule.word) { words.append(rule.word) }
             } catch { continue }
         }
         guard !moved.isEmpty else { return }
         Self.ruleHandled05 = handled
-        keepUndo(step)
+        // An automatic run never takes the place of the user's own last Undo step.
+        let undoable = undoStep == nil
+        if undoable { keepUndo(step) }
         for p in moved { library.touch(path: p); remember(p) }
         log(.putAway, "Put away by your rules (\(words.joined(separator: ", ")))", moved)
         save(); tick += 1
         readInbox()   // undoArmed is set, so no second rule run happens inside
-        say(moved.count == 1 ? "Put away 1 file by your rules." : "Put away \(moved.count) files by your rules.", undo: true)
+        say(moved.count == 1 ? "Put away 1 file by your rules." : "Put away \(moved.count) files by your rules.", undo: undoable)
     }
 }
 
@@ -156,9 +161,12 @@ extension AppModel {
 
 extension AppModel {
     /// Names a rule has moved once (per Mac). A file of such a name that comes back (Undo, dragged back) is never moved by a rule again.
-    static var ruleHandled05: [String] {
-        get { UserDefaults.standard.stringArray(forKey: "putAwayRuleHandled") ?? [] }
-        set { UserDefaults.standard.set(Array(newValue.suffix(500)), forKey: "putAwayRuleHandled") }
+    static var ruleHandled05: [String: Date] {
+        get { UserDefaults.standard.dictionary(forKey: "putAwayRuleMoved") as? [String: Date] ?? [:] }
+        set {
+            let week = Date().addingTimeInterval(-7 * 86_400)
+            UserDefaults.standard.set(newValue.filter { $0.value > week }, forKey: "putAwayRuleMoved")
+        }
     }
 
     /// True while a file may still be written to (browser download, scanner, unzip): tried again next round.

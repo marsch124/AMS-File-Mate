@@ -599,10 +599,13 @@ final class CalendarWorker05: @unchecked Sendable {
                 let a = ours(l.1), b = ours(r.1)
                 return a != b ? a < b : l.0.calendarIdentifier > r.0.calendarIdentifier
             }!.0
+            // Only a duplicate with strictly fewer of this app's items loses them (both Macs then agree which one stays);
+            // on a tie nothing is taken away. A calendar itself is never removed here.
+            let most = ours(counted.first { $0.0.calendarIdentifier == keep.calendarIdentifier }!.1)
             for (c, evs) in counted where c.calendarIdentifier != keep.calendarIdentifier {
                 let mine = evs.filter { Self.key(of: $0.url) != nil }
+                guard mine.count < most else { continue }
                 for e in mine { try store.remove(e, span: .thisEvent, commit: false) }
-                if mine.count == evs.count { try store.removeCalendar(c, commit: false) }
             }
             try store.commit()
             d.set(keep.calendarIdentifier, forKey: idKey)

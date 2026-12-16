@@ -203,7 +203,10 @@ extension AppModel {
             }
             // At most 300 files a run, written here (not on the main thread); the rest the next run.
             let most = 300
-            let allDone = walkFinished && hits.count <= most
+            // The marks move on when every hit was written (a walk cut at 50,000 names counts as done: else tags taken
+            // off by hand would come back every run).
+            let allDone = hits.count <= most
+            _ = walkFinished
             var done: [(rel: String, before: [String], after: [FinderTag], added: [String])] = []
             for hit in hits.prefix(most) {
                 // Read again right before writing: a tag put on in the meantime (here or in Finder) stays, and Undo knows it.
@@ -236,12 +239,15 @@ extension AppModel {
                     }
                     for t in f.added where !tagsUsed.contains(t) { tagsUsed.append(t) }
                 }
-                self.keepUndo(step); self.save()
+                // An automatic run never takes the place of the user's own last Undo step.
+                let undoable = self.undoStep == nil
+                if undoable { self.keepUndo(step) }
+                self.save()
                 let n = written.count
                 self.log(.tagged, "Tagged \(n.formatted()) \(n == 1 ? "file" : "files") \(tagsUsed.sorted().joined(separator: ", ")) by the word in the name",
                          written.map(\.rel))
                 self.tick += 1
-                self.say(n == 1 ? "Tag by name: 1 new file tagged" : "Tags by name: \(n.formatted()) new files tagged", undo: true)
+                self.say(n == 1 ? "Tag by name: 1 new file tagged" : "Tags by name: \(n.formatted()) new files tagged", undo: undoable)
             }
         }
     }

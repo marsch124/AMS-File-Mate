@@ -169,19 +169,14 @@ final class FinderKey {
 enum FinderSelection {
     enum Result { case files([URL]), notAllowed, failed(String) }
 
-    /// One question to Finder at a time, never two at once.
-    private static let queue = DispatchQueue(label: "FinderSelection", qos: .userInitiated)
-
-    /// Asks Finder which files are selected (waits for the answer).
+    /// Asks Finder which files are selected (waits for the answer). NSAppleScript is used on the main thread only.
     @MainActor
-    static func read() -> Result { queue.sync { ask(limit: nil) } }
+    static func read() -> Result { ask(limit: nil) }
 
-    /// 0.5: asks Finder in the background (Follow Finder); only the first `limit` files. The answer comes on the main thread.
+    /// 0.5: Follow Finder's question: only the first `limit` files, asked on the next turn of the main thread.
+    @MainActor
     static func readInBackground(limit: Int, _ done: @escaping @MainActor (Result) -> Void) {
-        queue.async {
-            let r = ask(limit: limit)
-            DispatchQueue.main.async { MainActor.assumeIsolated { done(r) } }
-        }
+        DispatchQueue.main.async { MainActor.assumeIsolated { done(ask(limit: limit)) } }
     }
 
     private static func ask(limit: Int?) -> Result {

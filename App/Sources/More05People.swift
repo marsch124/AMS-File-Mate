@@ -57,7 +57,7 @@ enum Contacts05 {
                 if n.isEmpty { n = c.organizationName }
                 return n.localizedCaseInsensitiveCompare(name) == .orderedSame
             }
-            return (exact ?? found.first)?.identifier ?? id
+            return exact?.identifier ?? id
         }.value
     }
 }
