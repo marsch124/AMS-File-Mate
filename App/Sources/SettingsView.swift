@@ -49,6 +49,8 @@ struct GeneralSettings: View {
     @State private var tidyOn = Reminders.tidyOn
     @State private var tidyDay = Reminders.tidyDay
     @State private var tidyHour = Reminders.tidyHour
+    @State private var inboxDesktop = AppModel.inboxDesktop
+    @State private var screenshotsOn = AppModel.screenshotsOn
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -101,6 +103,41 @@ struct GeneralSettings: View {
                 }
                 Text("It counts the new files in Downloads (the Inbox) and the recent files without a tag. Due dates of files remind you at 9 in the morning.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            part("tray.and.arrow.down.fill", Palette.inbox, "Inbox") {
+                Toggle("The Desktop is a second Inbox, next to Downloads", isOn: $inboxDesktop)
+                    .onChange(of: inboxDesktop) { _, on in AppModel.inboxDesktop = on; model.readInbox() }
+                    .accessibilityIdentifier("inboxDesktopSwitch")
+                Text("New files that land on the Desktop show in the Inbox too, marked Desktop. Once you have put files away, the Inbox offers the folder that files like a new one went to.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            part("camera.viewfinder", Palette.screenshots, "Screenshots") {
+                Toggle("Give new screenshots the date in their name and the tag Screenshot", isOn: $screenshotsOn)
+                    .onChange(of: screenshotsOn) { _, on in AppModel.screenshotsOn = on; model.runScreenshots() }
+                    .accessibilityIdentifier("screenshotsSwitch")
+                if let place = model.screenshotPlace {
+                    Text("Such as 2026-12-16 Screenshot 17.30.12.png. Only screenshots taken from now on, in \(placeWords(place)). It happens within a minute while the app is open.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Your screenshots go to \(model.screenshotFolder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")), outside iCloud Drive, so they are left alone. Choose another place in the Screenshot app (⇧⌘5 › Options).")
+                        .font(.callout).foregroundStyle(Palette.remove).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            part("doc.text.fill", Palette.templates, "Note templates") {
+                Text("Ready text for a note: in Details, Note › Template. Click one to change it.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Flow(spacing: 4) {
+                    ForEach(model.library.liveTemplates) { t in
+                        Button { model.templateEdit = t } label: {
+                            Label(t.name, systemImage: "doc.text").font(.callout).foregroundStyle(Palette.templates)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Capsule().fill(Palette.templates.opacity(0.12))).contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain).accessibilityIdentifier("template-\(t.name)")
+                    }
+                    Button { model.templateEdit = NoteTemplate(name: "", text: "") } label: { Label("New template", systemImage: "plus") }
+                        .controlSize(.small).accessibilityIdentifier("newTemplate")
+                }
             }
             part("tag.fill", Palette.tags, "Tags") {
                 Text(model.readingTags ? "Reading the tags of iCloud Drive…"

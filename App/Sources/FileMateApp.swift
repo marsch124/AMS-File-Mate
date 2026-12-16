@@ -40,6 +40,10 @@ struct FileMateApp: App {
                     .keyboardShortcut("e", modifiers: [.command, .control, .option]).disabled(id == nil)
                 Button("Make a Zip File…") { if let id { model.zipGroup(id) } }
                     .keyboardShortcut("z", modifiers: [.command, .control, .option]).disabled(id == nil)
+                Button("Open All Its Files") { if let id, let g = model.library.liveGroups.first(where: { $0.id == id }) { askOpenAll(g, model: model) } }
+                    .keyboardShortcut("o", modifiers: [.command, .option]).disabled(id == nil)
+                Button("Copy All Its Files To…") { if let id { model.copyGroup(id) } }
+                    .keyboardShortcut("c", modifiers: [.command, .control, .option]).disabled(id == nil)
             }
         }
     }

@@ -18,6 +18,8 @@ enum Demo {
         ("Travel/Ferry tickets.pdf", ["To pay\n7"]),
         ("Travel/Packing ideas.txt", []),
         ("Recipes/Sourdough.txt", ["Kitchen"]),
+        // 0.4: a look-alike tag (kitchen / Kitchen).
+        ("Recipes/Pancakes.txt", ["kitchen"]),
     ]
 
     static func build(base: URL, root: URL) {
@@ -42,6 +44,14 @@ enum Demo {
         try? fm.createDirectory(at: downloads, withIntermediateDirectories: true)
         for name in ["Boat rental contract.pdf", "Garden centre receipt.jpg", "Kim's recipe.txt"] { write(downloads.appendingPathComponent(name)) }
         UserDefaults.standard.removeObject(forKey: "demoInboxKept")
+        // 0.4: a Desktop with a fresh screenshot (the second Inbox), and an empty folder.
+        let desktop = base.appendingPathComponent("Desktop")
+        try? fm.createDirectory(at: desktop, withIntermediateDirectories: true)
+        write(desktop.appendingPathComponent("Screenshot 2026-12-16 at 09.12.44.png"))
+        try? fm.createDirectory(at: root.appendingPathComponent("Travel/Old plans"), withIntermediateDirectories: true)
+        try? fm.createDirectory(at: root.appendingPathComponent("Summer house/Empty box"), withIntermediateDirectories: true)
+        UserDefaults.standard.removeObject(forKey: "demoNotSameTags")
+        UserDefaults.standard.removeObject(forKey: "demoRemovedLog")
     }
 
     /// Files that act as "only in iCloud, not on this Mac" in the demo, so the pictures show the cloud mark.
@@ -52,7 +62,7 @@ enum Demo {
         let name = url.deletingPathExtension().lastPathComponent
         let seed = abs(name.hashValue % 360)
         switch url.pathExtension.lowercased() {
-        case "jpg":
+        case "jpg", "png":
             let size = NSSize(width: 480, height: 360)
             let image = NSImage(size: size, flipped: false) { rect in
                 let hue = CGFloat(Picks.stableIndex(of: name, count: 360)) / 360
@@ -68,7 +78,9 @@ enum Demo {
                 return true
             }
             if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-               let jpg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) { try? jpg.write(to: url) }
+               let out = rep.representation(using: url.pathExtension.lowercased() == "png" ? .png : .jpeg, properties: [.compressionFactor: 0.8]) {
+                try? out.write(to: url)
+            }
         case "pdf":
             var box = CGRect(x: 0, y: 0, width: 420, height: 595)
             guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
@@ -125,6 +137,20 @@ enum Demo {
         ], forPath: "Summer house/Boiler manual.pdf", now: t.addingTimeInterval(-100))
         lib.setNote("Covers the boiler too.", links: [FileLink(kind: .file, target: "Summer house/Boiler manual.pdf", title: "Boiler manual.pdf")],
                     forPath: "Car/Insurance letter.pdf", now: t.addingTimeInterval(-50))
+        // 0.4: a monthly due date with a tick box, a tag set, favourite folders, a kept search with a tag no file has.
+        let cal = Calendar.current
+        lib.updateGroup(id: car.id, name: "Car", colour: "blue", symbol: "car", parent: nil, note: "☐ Check the tyre pressure", cover: nil)
+        lib.setGroupDue(cal.date(byAdding: .day, value: 9, to: cal.startOfDay(for: t)), group: car.id)
+        lib.setGroupRepeat(.month, group: car.id)
+        lib.setRepeat(.year, path: "Summer house/Roof invoice 4417.pdf")
+        lib.setDue(cal.date(byAdding: .day, value: 16, to: cal.startOfDay(for: t)), path: "Taxes 2026/Income statement.pdf")
+        lib.saveTagSet(TagSet(name: "Tax papers", tags: ["Important", "To pay"], group: taxes.id))
+        lib.setFavourite(true, folder: "Summer house", now: t.addingTimeInterval(-60))
+        lib.setFavourite(true, folder: "Taxes 2026", now: t.addingTimeInterval(-30))
+        _ = lib.saveSearch(name: "Boat", text: "boat", filter: ListFilter(tags: ["Boat"]))
+        var memory = InboxMemory()
+        memory.learn(name: "Garden centre bill.jpg", folder: "Summer house", now: t.addingTimeInterval(-86400))
+        model.inboxMemory = memory
         model.library = lib
         model.save()
         // The latest used, for the chips in Details (the demo keeps its own, apart from the real ones).
@@ -179,8 +205,43 @@ enum Pictures {
                 model.filter = ListFilter()
                 model.page = .inbox
                 await shot("guide-inbox", main)
-                model.page = .tag("Manual")
+                model.page = .tags
                 await shot("guide-tag", main)
+                model.page = .tag("Manual")
+                await shot("check-tag-page", main)
+                model.page = .calendar
+                await shot("guide-calendar", main)
+                model.page = .start
+                model.jumping = true
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("guide-jump", main?.attachedSheet)
+                model.jumping = false
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                model.emptyFoldersIn = ""
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                await shot("check-empty-folders", main?.attachedSheet)
+                model.emptyFoldersIn = nil
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                model.tagInsideFolder = "Car"
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("check-folder-tag", main?.attachedSheet)
+                model.tagInsideFolder = nil
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                model.tagSetEdit = model.library.liveTagSets.first
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("check-tag-set", main?.attachedSheet)
+                model.tagSetEdit = nil
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                model.templateEdit = model.library.liveTemplates.first
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("check-template", main?.attachedSheet)
+                model.templateEdit = nil
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                model.removedOpen = true
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("check-removed", main?.attachedSheet)
+                model.removedOpen = false
+                try? await Task.sleep(nanoseconds: 500_000_000)
                 if let g = model.library.liveGroups.first(where: { $0.name == "Summer house" }) { model.page = .group(g.id) }
                 await shot("guide-group", main)
                 model.page = .tags

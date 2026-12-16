@@ -16,8 +16,9 @@ struct GroupEdit: Identifiable {
     var parent: UUID?
     var note = ""
     var cover: UUID?
-    /// 0.3.1: the group's due date.
+    /// 0.3.1: the group's due date; 0.4: whether it comes back.
     var due: Date?
+    var repeats: Repeat = .never
 
     init(groupID: UUID? = nil, name: String = "", colour: String = "violet", symbol: String = "square.stack.3d.up",
          addPaths: [String] = [], parent: UUID? = nil) {
@@ -27,7 +28,7 @@ struct GroupEdit: Identifiable {
     /// The editor for a group as it is.
     init(_ g: FileGroup) {
         self.init(groupID: g.id, name: g.name, colour: g.colour, symbol: g.symbol, parent: g.parent)
-        note = g.note; cover = g.cover; due = g.due
+        note = g.note; cover = g.cover; due = g.due; repeats = g.repeats
     }
 }
 
@@ -45,6 +46,12 @@ struct MainView: View {
                 searchBar
                 Divider()
                 content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if let line = model.copyProgress {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text(line); Spacer(minLength: 0) }
+                        .font(.callout).foregroundStyle(Palette.folders)
+                        .padding(.horizontal, 12).padding(.vertical, 6).background(Palette.folders.opacity(0.1))
+                        .accessibilityIdentifier("copyLine")
+                }
                 if let notice = model.notice { noticeBar(notice) }
             }
         }
@@ -68,6 +75,16 @@ struct MainView: View {
             RuleSheet(folder: request.path)
         }
         .sheet(isPresented: $model.savingSearch) { SaveSearchSheet() }
+        .sheet(isPresented: $model.jumping) { JumpBox() }
+        .sheet(isPresented: $model.removedOpen) { RemovedSheet() }
+        .sheet(item: Binding(get: { model.tagInsideFolder.map { RenameRequest(path: $0) } }, set: { if $0 == nil { model.tagInsideFolder = nil } })) { request in
+            FolderTagSheet(folder: request.path)
+        }
+        .sheet(item: Binding(get: { model.emptyFoldersIn.map { RenameRequest(path: $0) } }, set: { if $0 == nil { model.emptyFoldersIn = nil } })) { request in
+            EmptyFoldersSheet(folder: request.path)
+        }
+        .sheet(item: $model.tagSetEdit) { set in TagSetSheet(set: set) }
+        .sheet(item: $model.templateEdit) { t in TemplateSheet(template: t) }
         .onChange(of: model.page) { _, _ in model.filter = ListFilter() }
         .confirmationDialog(removeTitle, isPresented: Binding(get: { model.removing != nil }, set: { if !$0 { model.removing = nil } })) {
             Button("Remove", role: .destructive) {
@@ -80,6 +97,10 @@ struct MainView: View {
         }
         .background(
             Button("") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true)
+        )
+        // 0.4: ⌘K opens the jump box (in the window itself; inside a sheet ⌘K is the sheet's own tick box).
+        .background(
+            Button("") { model.jumping = true }.keyboardShortcut("k", modifiers: .command).opacity(0).accessibilityHidden(true)
         )
     }
 
@@ -131,6 +152,10 @@ struct MainView: View {
                 .accessibilityIdentifier("searchField")
             if model.search.isEmpty {
                 KeyHint(key: "⌘F").foregroundStyle(.secondary)
+                Button { model.jumping = true } label: { KeyLabel(title: "Go to", symbol: "arrow.right.circle", key: "⌘K") }
+                    .buttonStyle(.plain).foregroundStyle(Palette.jump).font(.callout)
+                    .help("Jump to a group, tag, folder or page by typing its name")
+                    .accessibilityIdentifier("jumpButton")
             } else {
                 Button { model.search = "" } label: { KeyLabel(title: "Clear", symbol: "xmark.circle.fill", key: "esc") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
@@ -153,6 +178,7 @@ struct MainView: View {
             case .group(let id): FileListPage(kind: .group(id))
             case .recent: FileListPage(kind: .recent)
             case .inbox: InboxPage()
+            case .calendar: CalendarPage()
             case .settings: SettingsPage()
             }
         }
@@ -195,7 +221,8 @@ struct Sidebar: View {
          Item(page: .groups, name: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups, key: "4"),
          Item(page: .recent, name: "Recent", symbol: "clock.fill", colour: Palette.recent, key: "5"),
          Item(page: .inbox, name: "Inbox", symbol: "tray.and.arrow.down.fill", colour: Palette.inbox, key: "6"),
-         Item(page: .settings, name: "Settings", symbol: "gearshape.fill", colour: Palette.settings, key: "7")]
+         Item(page: .calendar, name: "Calendar", symbol: "calendar", colour: Palette.calendar, key: "7"),
+         Item(page: .settings, name: "Settings", symbol: "gearshape.fill", colour: Palette.settings, key: "8")]
     }
 
     private func isOn(_ page: Page) -> Bool {
@@ -290,7 +317,9 @@ struct DueGroupRow: View {
                         Label(done, systemImage: "checkmark.square").font(.caption).foregroundStyle(Palette.notes)
                     }
                     Spacer(minLength: 4)
+                    if group.repeats != .never { RepeatMark() }
                     if let due = group.due { DueMark(due: due) }
+                    DoneButton(repeats: group.repeats) { model.markDone(group: group.id) }
                 }
                 .padding(.vertical, 5).contentShape(Rectangle())
             }
@@ -317,13 +346,29 @@ struct GroupTile: View {
                 } else {
                     Image(systemName: group.symbol).font(.system(size: 20, weight: .medium)).frame(width: 26)
                 }
-                VStack(alignment: .leading, spacing: 0) {
+                let paths = model.library.paths(of: group)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(group.name).fontWeight(.medium).lineLimit(1)
                     if inside > 0 { Text(inside == 1 ? "+ 1 group inside" : "+ \(inside) groups inside").font(.caption2).opacity(0.85) }
+                    // 0.4: small pictures of its first three files, and its due day.
+                    if !paths.isEmpty || group.due != nil {
+                        HStack(spacing: 3) {
+                            ForEach(paths.prefix(3), id: \.self) { p in Thumb(entry: model.entry(p), size: 14) }
+                            if let due = group.due {
+                                HStack(spacing: 1) {
+                                    Image(systemName: group.repeats == .never ? "calendar.badge.clock" : "repeat")
+                                    Text(due < Calendar.current.startOfDay(for: Date()) ? "Overdue" : due.formatted(.dateTime.day().month(.abbreviated)))
+                                }
+                                .font(.caption2).foregroundStyle(Palette.due).lineLimit(1).fixedSize()
+                                .help(group.repeats == .never ? "Due on this day" : "Due on this day, and again \(group.repeats.word.lowercased())")
+                                .accessibilityIdentifier("tileDue-\(group.name)")
+                            }
+                        }
+                    }
                 }
                 Spacer(minLength: 4)
                 if group.archived { Image(systemName: "archivebox").help("Archived") }
-                Text("\(model.library.paths(of: group).count)").font(.callout).monospacedDigit()
+                Text("\(paths.count)").font(.callout).monospacedDigit()
             }
             .foregroundStyle(colour)
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -337,6 +382,7 @@ struct GroupTile: View {
         } isTargeted: { over = $0 }
         .contextMenu {
             Button("Edit group…") { model.groupEdit = GroupEdit(group) }
+            Button("Open all its files") { askOpenAll(group, model: model) }
             Button(group.archived ? "Bring back from the archive" : "Archive this group") {
                 model.keepUndo(model.startUndo(group.archived ? "Bring back" : "Archive"))
                 model.library.setArchived(!group.archived, group: group.id); model.save(); model.tick += 1; Reminders.shared.planAll(model)
@@ -428,7 +474,7 @@ struct FileRow: View {
             if record?.pinned != nil {
                 Image(systemName: "pin.fill").foregroundStyle(Palette.pinned).help("Pinned on the start page").accessibilityLabel("Pinned")
             }
-            if let due = record?.due { DueMark(due: due) }
+            if let due = record?.due { DueMark(due: due); if record?.repeats != .never { RepeatMark() } }
             Spacer(minLength: 6)
             ForEach(model.library.groups(ofPath: entry.path).prefix(2)) { group in
                 Pill(text: group.name, colour: Palette.colour(named: group.colour), dot: false)
@@ -463,6 +509,15 @@ struct FileMenu: View {
             Divider()
             let pinned = paths.allSatisfy(model.isPinned)
             Button(pinned ? "Unpin from the start page" : "Pin to the start page") { model.setPinned(!pinned, paths) }
+            if paths.count == 1, model.entry(paths[0]).isFolder {
+                let fav = model.isFavourite(paths[0])
+                Button(fav ? "Remove from favourite folders" : "Add to favourite folders") { model.setFavourite(!fav, paths[0]) }
+                Button("Tag everything inside…") { model.tagInsideFolder = paths[0] }
+                Button("Make a group of everything inside") { model.makeGroup(fromFolder: paths[0], deep: true) }
+            }
+            if paths.count == 1, let r = model.library.record(forPath: paths[0]), r.due != nil {
+                Button(r.repeats == .never ? "Done (the due date goes)" : "Done (on to the next date)") { model.markDone(path: paths[0]) }
+            }
             if paths.count == 1 {
                 Button("Copy File Mate link") { model.copyLink(paths[0]) }
                 Button("Make a PARAGON task") { model.paragonTask(paths[0]) }
@@ -580,7 +635,7 @@ struct StartPage: View {
                     VStack(spacing: 0) {
                         ForEach(dueGroups) { DueGroupRow(group: $0) }
                     }
-                    fileRows(due.map(\.path))
+                    fileRows(due.map(\.path), done: true)
                 }
                 PageHeading(title: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups,
                             subtitle: "Lists of files from any folders. Nothing is moved.") {
@@ -648,15 +703,20 @@ struct StartPage: View {
         .accessibilityIdentifier("startPage")
     }
 
-    private func fileRows(_ paths: [String]) -> some View {
+    private func fileRows(_ paths: [String], done: Bool = false) -> some View {
         VStack(spacing: 0) {
             ForEach(paths, id: \.self) { path in
                 Divider()
-                Button { model.detailsPaths = [path] } label: {
-                    FileRow(entry: model.entry(path)).padding(.vertical, 3).contentShape(Rectangle())
+                HStack(spacing: 6) {
+                    Button { model.detailsPaths = [path] } label: {
+                        FileRow(entry: model.entry(path)).padding(.vertical, 3).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { FileMenu(paths: [path]) }
+                    if done, let r = model.library.record(forPath: path) {
+                        DoneButton(repeats: r.repeats) { model.markDone(path: path) }
+                    }
                 }
-                .buttonStyle(.plain)
-                .contextMenu { FileMenu(paths: [path]) }
             }
         }
     }
@@ -683,6 +743,7 @@ struct TagsPage: View {
                         .keyboardShortcut("r", modifiers: .command)
                         .disabled(model.readingTags)
                 }
+                LookAlikeBand()
                 let tags = filteredTags(model.allTags, filter)
                 if model.allTags.isEmpty {
                     Text(model.readingTags ? "One moment…" : "No file in iCloud Drive has a tag yet.").foregroundStyle(.secondary).font(.callout)
@@ -711,6 +772,8 @@ struct TagsPage: View {
                     }
                     .accessibilityIdentifier("rule-\(rule.tag)")
                 }
+                TagSetsPart()
+                UnusedTagsPart()
             }
             .padding(12)
             .id(model.tick)
@@ -845,6 +908,7 @@ struct FileListPage: View {
     let kind: Kind
     @State private var selection = Set<String>()
     @State private var dropOver = false
+    @State private var askDeep = false
     @AppStorage("viewMode") private var modeName = ViewMode.list.rawValue
     private var mode: ViewMode { ViewMode(rawValue: modeName) ?? .list }
 
@@ -976,7 +1040,7 @@ struct FileListPage: View {
                                 model.folderPath = Rules.parent(of: model.folderPath)
                             }
                             .accessibilityIdentifier("folderUp")
-                        Button { model.makeGroup(fromFolder: model.folderPath) } label: { KeyLabel(title: "Make a group", symbol: "square.stack.3d.up", key: "⌥⌘G") }
+                        Button { makeGroupAsk() } label: { KeyLabel(title: "Make a group", symbol: "square.stack.3d.up", key: "⌥⌘G") }
                             .keyboardShortcut("g", modifiers: [.command, .option])
                             .help("A new group with the files of this folder. They stay where they are.")
                             .accessibilityIdentifier("groupFromFolder")
@@ -988,8 +1052,31 @@ struct FileListPage: View {
                     Button { model.reveal([model.folderPath]) } label: { KeyLabel(title: "Show in Finder", symbol: "arrow.up.forward.square", key: "⌥⌘R") }
                         .keyboardShortcut("r", modifiers: [.command, .option])
                 }
-                crumbs
+                HStack(spacing: 8) {
+                    crumbs
+                    Spacer(minLength: 4)
+                    if !model.folderPath.isEmpty {
+                        let fav = model.isFavourite(model.folderPath)
+                        Button { model.setFavourite(!fav, model.folderPath) } label: {
+                            KeyLabel(title: fav ? "Favourite" : "Add to favourites", symbol: fav ? "star.fill" : "star", key: "⇧⌘S")
+                        }
+                        .keyboardShortcut("s", modifiers: [.command, .shift])
+                        .foregroundStyle(Palette.favourite).controlSize(.small)
+                        .help(fav ? "This folder is kept at the top of the Folders page. Click to take it off." : "Keep this folder at the top of the Folders page")
+                        .accessibilityIdentifier("favouriteFolder")
+                    }
+                    Button { model.emptyFoldersIn = model.folderPath } label: { KeyLabel(title: "Empty folders", symbol: "folder.badge.minus", key: "⇧⌘E") }
+                        .keyboardShortcut("e", modifiers: [.command, .shift]).controlSize(.small)
+                        .help("Find folders here with nothing in them, and remove them")
+                        .accessibilityIdentifier("emptyFolders")
+                }
+                FavouriteFoldersBar()
             }
+            .confirmationDialog("Make a group of \((model.folderPath as NSString).lastPathComponent)", isPresented: $askDeep) {
+                Button("Only the files in this folder") { model.makeGroup(fromFolder: model.folderPath) }
+                Button("Also the files in the folders inside it") { model.makeGroup(fromFolder: model.folderPath, deep: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("The files stay where they are; the group only lists them.") }
         case .tag(let name):
             PageHeading(title: name, symbol: (model.tagColours[name] ?? TagColour.none) == .none ? "tag" : "tag.fill",
                         colour: Palette.tag(name: name, colour: model.tagColours[name] ?? .none), subtitle: countWords(count, all) + " with this tag") {
@@ -1017,6 +1104,10 @@ struct FileListPage: View {
                             .keyboardShortcut("e", modifiers: [.command, .control, .option])
                         Button { model.zipGroup(id) } label: { Label("Make a zip file…", systemImage: "doc.zipper") }
                             .keyboardShortcut("z", modifiers: [.command, .control, .option])
+                        Button { askOpenAll(g, model: model) } label: { Label("Open all its files", systemImage: "arrow.up.forward.app") }
+                            .keyboardShortcut("o", modifiers: [.command, .option])
+                        Button { model.copyGroup(id) } label: { Label("Copy all its files to…", systemImage: "doc.on.doc.fill") }
+                            .keyboardShortcut("c", modifiers: [.command, .control, .option])
                         Divider()
                         Button { model.groupEdit = GroupEdit(parent: id) } label: { Label("New group inside", systemImage: "plus") }
                         Button {
@@ -1038,7 +1129,12 @@ struct FileListPage: View {
                 }
             }
         case .recent:
-            PageHeading(title: "Recent files", symbol: "clock.fill", colour: Palette.recent, subtitle: "What you last opened, tagged or noted in the app, newest first.")
+            PageHeading(title: "Recent files", symbol: "clock.fill", colour: Palette.recent, subtitle: "What you last opened, tagged or noted in the app, newest first.") {
+                Button { model.removedOpen = true } label: { KeyLabel(title: "Removed in the app", symbol: "arrow.uturn.backward.circle", key: "⇧⌘T") }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                    .help("Files you removed here that are still in the Trash: put them back")
+                    .accessibilityIdentifier("removedButton")
+            }
         case .search:
             PageHeading(title: "Search", symbol: "magnifyingglass", colour: Palette.search,
                         subtitle: model.searching ? "Searching iCloud Drive…" : countWords(count, all) + " found by name, tag, group or note") {
@@ -1056,6 +1152,13 @@ struct FileListPage: View {
             let trail = model.library.trail(of: id)
             let inside = model.library.children(of: id)
             VStack(alignment: .leading, spacing: 6) {
+                if g.due != nil {
+                    HStack(spacing: 6) {
+                        if g.repeats != .never { RepeatMark(); Text(g.repeats.word).font(.caption).foregroundStyle(Palette.due) }
+                        DoneButton(repeats: g.repeats) { model.markDone(group: id) }
+                        Spacer(minLength: 0)
+                    }
+                }
                 if trail.count > 1 {
                     HStack(spacing: 3) {
                         ForEach(Array(trail.enumerated()), id: \.offset) { i, step in
@@ -1078,11 +1181,7 @@ struct FileListPage: View {
                                 let t = l.trimmingCharacters(in: .whitespaces); return !t.hasPrefix(Checklist.open) && !t.hasPrefix(Checklist.done)
                             }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
                             if !plain.isEmpty { Text(plain).fixedSize(horizontal: false, vertical: true) }
-                            ChecklistView(note: g.note, colour: Palette.notes) { line in
-                                model.library.setGroupNote(Checklist.toggled(g.note, line: line), group: id)
-                                model.save(); model.tick += 1
-                                if g.due != nil { Reminders.shared.planAll(model) }
-                            }
+                            ChecklistView(note: g.note, colour: Palette.notes) { line in model.tickGroup(id, line: line) }
                         }
                         Spacer(minLength: 0)
                     }
@@ -1121,6 +1220,11 @@ struct FileListPage: View {
             .font(.callout)
         }
         .accessibilityIdentifier("crumbs")
+    }
+
+    /// Make a group: a folder with folders inside asks whether their files go in too.
+    private func makeGroupAsk() {
+        if model.contents(of: model.folderPath).contains(where: \.isFolder) { askDeep = true } else { model.makeGroup(fromFolder: model.folderPath) }
     }
 
     /// A grip was dropped between rows: the dragged file goes to that place.
@@ -1290,7 +1394,7 @@ struct GroupEditor: View {
                 }
             }
             HStack(alignment: .top, spacing: 8) {
-                ColourSquare(symbol: "star.fill", colour: Palette.guide, size: 26)
+                ColourSquare(symbol: "photo.fill", colour: Palette.guide, size: 26)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Picture").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.guide)
                     SymbolPicker(symbol: $edit.symbol, colour: colour)
@@ -1346,7 +1450,12 @@ struct GroupEditor: View {
                     Text("Due date").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.due)
                     DueRow(due: $edit.due)
                     if edit.due != nil {
-                        Text("Shows on the start page under Due soon until every tick box is ticked.").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            RepeatPicker(repeats: $edit.repeats)
+                            Text(edit.repeats == .never ? "Shows under Due soon until every tick box is ticked."
+                                 : "When every tick box is ticked (or you press Done), it moves on to the next date and the boxes start again.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
@@ -1401,10 +1510,12 @@ struct GroupEditor: View {
         if let id = edit.groupID {
             model.library.updateGroup(id: id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: edit.cover)
             model.library.setGroupDue(edit.due, group: id)
+            model.library.setGroupRepeat(edit.due == nil ? .never : edit.repeats, group: id)
         } else {
             let group = model.library.addGroup(name: name, colour: edit.colour, symbol: edit.symbol)
             model.library.updateGroup(id: group.id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: nil)
             model.library.setGroupDue(edit.due, group: group.id)
+            model.library.setGroupRepeat(edit.due == nil ? .never : edit.repeats, group: group.id)
             for p in edit.addPaths { model.library.setMember(path: p, of: group.id, member: true); model.remember(p) }
         }
         model.save()
@@ -1412,4 +1523,19 @@ struct GroupEditor: View {
         Reminders.shared.planAll(model)
         model.groupEdit = nil
     }
+}
+
+/// Opens every file of a group; with more than 10, asks first.
+@MainActor
+func askOpenAll(_ g: FileGroup, model: AppModel) {
+    let n = model.groupURLs(g.id).count
+    if n > 10 {
+        let alert = NSAlert()
+        alert.messageText = "Open all \(n) files of \(g.name)?"
+        alert.informativeText = "Each opens in its own app."
+        alert.addButton(withTitle: "Open \(n) files")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+    }
+    model.openAll(g.id)
 }

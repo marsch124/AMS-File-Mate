@@ -41,12 +41,17 @@ public struct FileRecord: Codable, Identifiable, Equatable {
     public var pinned: Date?
     /// 0.3: a due date; a reminder comes at 9 in the morning of that day.
     public var due: Date?
+    /// 0.4: the due date comes back every month or every year.
+    public var repeats: Repeat
+    /// 0.4: the date he picked; a repeating date is counted from it, so 31 Jan → 28 Feb → 31 Mar (not 28 Mar).
+    public var repeatFrom: Date?
 
     public init(id: UUID = UUID(), path: String, note: String = "", links: [FileLink] = [],
-                lastUsed: Date? = nil, changed: Date = Date(), removed: Bool = false, pinned: Date? = nil, due: Date? = nil) {
+                lastUsed: Date? = nil, changed: Date = Date(), removed: Bool = false, pinned: Date? = nil, due: Date? = nil,
+                repeats: Repeat = .never) {
         self.id = id; self.path = path; self.note = note; self.links = links
         self.lastUsed = lastUsed; self.changed = changed; self.removed = removed
-        self.pinned = pinned; self.due = due
+        self.pinned = pinned; self.due = due; self.repeats = repeats
     }
 
     public init(from decoder: Decoder) throws {
@@ -60,6 +65,8 @@ public struct FileRecord: Codable, Identifiable, Equatable {
         removed = (try? c.decode(Bool.self, forKey: .removed)) ?? false
         pinned = try? c.decode(Date.self, forKey: .pinned)
         due = try? c.decode(Date.self, forKey: .due)
+        repeats = (try? c.decode(Repeat.self, forKey: .repeats)) ?? .never
+        repeatFrom = try? c.decode(Date.self, forKey: .repeatFrom)
     }
 
     public var name: String { (path as NSString).lastPathComponent }
@@ -89,13 +96,19 @@ public struct FileGroup: Codable, Identifiable, Equatable {
     public var cover: UUID?
     /// 0.3.1: a due date for the whole group; it shows under Due soon until every tick box of its note is ticked.
     public var due: Date?
+    /// 0.4: the due date comes back every month or every year (the tick boxes start again).
+    public var repeats: Repeat
+    /// 0.4: the date he picked; a repeating date is counted from it (see FileRecord).
+    public var repeatFrom: Date?
 
     public init(id: UUID = UUID(), name: String, colour: String = "violet", symbol: String = "square.stack.3d.up",
                 files: [UUID] = [], changed: Date = Date(), removed: Bool = false,
-                parent: UUID? = nil, archived: Bool = false, note: String = "", cover: UUID? = nil, due: Date? = nil) {
+                parent: UUID? = nil, archived: Bool = false, note: String = "", cover: UUID? = nil, due: Date? = nil,
+                repeats: Repeat = .never) {
         self.id = id; self.name = name; self.colour = colour; self.symbol = symbol
         self.files = files; self.changed = changed; self.removed = removed
         self.parent = parent; self.archived = archived; self.note = note; self.cover = cover; self.due = due
+        self.repeats = repeats
     }
 
     public init(from decoder: Decoder) throws {
@@ -112,6 +125,8 @@ public struct FileGroup: Codable, Identifiable, Equatable {
         note = (try? c.decode(String.self, forKey: .note)) ?? ""
         cover = try? c.decode(UUID.self, forKey: .cover)
         due = try? c.decode(Date.self, forKey: .due)
+        repeats = (try? c.decode(Repeat.self, forKey: .repeats)) ?? .never
+        repeatFrom = try? c.decode(Date.self, forKey: .repeatFrom)
     }
 }
 
@@ -119,16 +134,24 @@ public struct FileGroup: Codable, Identifiable, Equatable {
 public struct Library: Codable, Equatable {
     /// 2 since 0.3 (pins, due dates, group notes, groups inside groups, saved searches, tag rules):
     /// a 0.2 app reads a format-2 file as "newer" and never writes over the new parts.
-    public static let currentFormat = 2
+    /// 3 since 0.4 (repeating due dates, tag sets, note templates, favourite folders): a 0.3 app would drop
+    /// these when it saves, so it reads a format-3 file as "newer" and never writes over it.
+    public static let currentFormat = 3
     public var format: Int
     public var files: [FileRecord]
     public var groups: [FileGroup]
     public var searches: [SavedSearch]
     public var rules: [TagRule]
+    /// 0.4
+    public var tagSets: [TagSet]
+    public var templates: [NoteTemplate]
+    public var folderPins: [FolderPin]
 
     public init(format: Int = Library.currentFormat, files: [FileRecord] = [], groups: [FileGroup] = [],
-                searches: [SavedSearch] = [], rules: [TagRule] = []) {
+                searches: [SavedSearch] = [], rules: [TagRule] = [], tagSets: [TagSet] = [], templates: [NoteTemplate] = [],
+                folderPins: [FolderPin] = []) {
         self.format = format; self.files = files; self.groups = groups; self.searches = searches; self.rules = rules
+        self.tagSets = tagSets; self.templates = templates; self.folderPins = folderPins
     }
 
     public init(from decoder: Decoder) throws {
@@ -139,6 +162,9 @@ public struct Library: Codable, Equatable {
         groups = (try? c.decode([FileGroup].self, forKey: .groups)) ?? []
         searches = (try? c.decode([SavedSearch].self, forKey: .searches)) ?? []
         rules = (try? c.decode([TagRule].self, forKey: .rules)) ?? []
+        tagSets = (try? c.decode([TagSet].self, forKey: .tagSets)) ?? []
+        templates = (try? c.decode([NoteTemplate].self, forKey: .templates)) ?? []
+        folderPins = ((try? c.decode([FolderPin].self, forKey: .folderPins)) ?? []).filter { Rules.isSafePath($0.path) }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -149,6 +175,9 @@ public struct Library: Codable, Equatable {
         try c.encode(groups, forKey: .groups)
         try c.encode(searches, forKey: .searches)
         try c.encode(rules, forKey: .rules)
+        try c.encode(tagSets, forKey: .tagSets)
+        try c.encode(templates, forKey: .templates)
+        try c.encode(folderPins, forKey: .folderPins)
     }
 
     // MARK: Reading
@@ -259,12 +288,15 @@ public struct Library: Codable, Equatable {
         if !stale.isEmpty {
             for i in files.indices where stale.contains(files[i].id) {
                 files[i].removed = true; files[i].note = ""; files[i].links = []; files[i].lastUsed = nil; files[i].changed = now
-                files[i].pinned = nil; files[i].due = nil
+                files[i].pinned = nil; files[i].due = nil; files[i].repeats = .never; files[i].repeatFrom = nil
             }
             for g in groups.indices where groups[g].files.contains(where: stale.contains) {
                 groups[g].files.removeAll(where: stale.contains)
                 groups[g].changed = now
             }
+        }
+        for i in folderPins.indices where !folderPins[i].removed {
+            if let p = moved(folderPins[i].path) { folderPins[i].path = p; folderPins[i].changed = now }
         }
         for i in files.indices {
             if let p = moved(files[i].path) { files[i].path = p; files[i].changed = now }
@@ -279,11 +311,14 @@ public struct Library: Codable, Equatable {
 
     /// A file went to the Trash: its record goes, and it leaves its groups. Links to it stay and show as missing.
     public mutating func pathRemoved(_ path: String, now: Date = Date()) {
+        for i in folderPins.indices where !folderPins[i].removed && (folderPins[i].path == path || folderPins[i].path.hasPrefix(path + "/")) {
+            folderPins[i].removed = true; folderPins[i].changed = now
+        }
         let gone = Set(files.filter { !$0.removed && ($0.path == path || $0.path.hasPrefix(path + "/")) }.map(\.id))
         guard !gone.isEmpty else { return }
         for i in files.indices where gone.contains(files[i].id) {
             files[i].removed = true; files[i].note = ""; files[i].links = []; files[i].lastUsed = nil; files[i].changed = now
-            files[i].pinned = nil; files[i].due = nil
+            files[i].pinned = nil; files[i].due = nil; files[i].repeats = .never; files[i].repeatFrom = nil
         }
         for g in groups.indices where groups[g].files.contains(where: gone.contains) {
             groups[g].files.removeAll(where: gone.contains)
@@ -341,6 +376,9 @@ public struct Library: Codable, Equatable {
                 if theirs.changed > rules[i].changed { rules[i] = theirs }
             } else { rules.append(theirs) }
         }
+        Library.join(&tagSets, other.tagSets)
+        Library.join(&templates, other.templates)
+        Library.join(&folderPins, other.folderPins)
         if !remap.isEmpty {
             for g in groups.indices {
                 var seen = Set<UUID>()
@@ -354,9 +392,10 @@ public struct Library: Codable, Equatable {
     /// Ids that were folded into another record during a merge (not saved).
     private var remap: [UUID: UUID] = [:]
 
-    private enum CodingKeys: String, CodingKey { case format, files, groups, searches, rules }
+    private enum CodingKeys: String, CodingKey { case format, files, groups, searches, rules, tagSets, templates, folderPins }
 
     public static func == (a: Library, b: Library) -> Bool {
         a.format == b.format && a.files == b.files && a.groups == b.groups && a.searches == b.searches && a.rules == b.rules
+            && a.tagSets == b.tagSets && a.templates == b.templates && a.folderPins == b.folderPins
     }
 }

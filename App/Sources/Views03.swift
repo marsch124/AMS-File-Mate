@@ -177,7 +177,7 @@ struct InboxPage: View {
         let chosen = items.filter { selection.contains($0.id) }
         VStack(alignment: .leading, spacing: 0) {
             PageHeading(title: "Inbox", symbol: "tray.and.arrow.down.fill", colour: Palette.inbox,
-                        subtitle: items.isEmpty ? "Nothing new in Downloads. All tidy." : "\(items.count) new in Downloads in the last 30 days. Put each away in a folder of iCloud Drive, then tag it.") {
+                        subtitle: items.isEmpty ? "Nothing new in \(places). All tidy." : "\(items.count) new in \(places) in the last 30 days. Put each away in a folder of iCloud Drive, then tag it.") {
                 Button { model.readInbox() } label: { KeyLabel(title: "Look again", symbol: "arrow.clockwise", key: "⌘R") }
                     .keyboardShortcut("r", modifiers: .command)
             }
@@ -202,7 +202,7 @@ struct InboxPage: View {
                         }
                         Button { QuickLook.shared.toggle(chosen.map(\.url)) } label: { KeyLabel(title: "Quick Look", symbol: "eye", key: "space") }
                         Button { for c in chosen { NSWorkspace.shared.open(c.url) } } label: { KeyLabel(title: "Open", symbol: "arrow.up.forward", key: "↩") }
-                        Button { model.keepInDownloads(chosen); selection = [] } label: { KeyLabel(title: "Keep in Downloads", symbol: "checkmark", key: "⌥⌘K") }
+                        Button { model.keepInDownloads(chosen); selection = [] } label: { KeyLabel(title: hasDesktop ? "Keep where it is" : "Keep in Downloads", symbol: "checkmark", key: "⌥⌘K") }
                             .keyboardShortcut("k", modifiers: [.command, .option])
                     }
                     .controlSize(.small)
@@ -211,7 +211,8 @@ struct InboxPage: View {
             .padding(.horizontal, 12).padding(.bottom, 6)
             Divider()
             if items.isEmpty {
-                Text("New files that land in Downloads show here, so you can put them away in iCloud Drive.").foregroundStyle(.secondary).font(.callout).padding(12)
+                Text(hasDesktop ? "New files that land in Downloads or on the Desktop show here, so you can put them away in iCloud Drive."
+                                : "New files that land in Downloads show here, so you can put them away in iCloud Drive.").foregroundStyle(.secondary).font(.callout).padding(12)
                 Spacer(minLength: 0)
             } else {
                 List(selection: $selection) {
@@ -220,6 +221,26 @@ struct InboxPage: View {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path)).resizable().frame(width: 18, height: 18)
                             Text(item.name).lineLimit(1)
                             Spacer(minLength: 6)
+                            // 0.4: where files like this one went before: one click puts it there.
+                            if let folder = model.suggestedFolder(for: item) {
+                                Button { selection = []; model.putAway([item], toFolder: folder) } label: {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "arrow.turn.down.right")
+                                        Text("Put in \(folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent)").lineLimit(1)
+                                    }
+                                    .font(.caption).foregroundStyle(Palette.inbox)
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .overlay(Capsule().strokeBorder(Palette.inbox.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                                    .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain).focusable(false)
+                                .help("Files like this one went to " + (folder.isEmpty ? "iCloud Drive" : folder.replacingOccurrences(of: "/", with: " › ")) + ". Click to put it there.")
+                                .accessibilityIdentifier("suggest-\(item.name)")
+                            }
+                            if hasDesktop {
+                                Text(item.place).font(.caption).foregroundStyle(Palette.inbox)
+                                    .padding(.horizontal, 5).background(Capsule().fill(Palette.inbox.opacity(0.12)))
+                            }
                             Text(item.added.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
                         }
                         .tag(item.id)
@@ -233,7 +254,7 @@ struct InboxPage: View {
                     Button("Put away…") { choose(picked) }
                     Button("Quick Look") { QuickLook.shared.show(picked.map(\.url)) }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(picked.map(\.url)) }
-                    Button("Keep in Downloads") { model.keepInDownloads(picked) }
+                    Button(hasDesktop ? "Keep where it is" : "Keep in Downloads") { model.keepInDownloads(picked) }
                 } primaryAction: { ids in
                     for i in items where ids.contains(i.id) { NSWorkspace.shared.open(i.url) }
                 }
@@ -248,6 +269,9 @@ struct InboxPage: View {
         }
         .accessibilityIdentifier("inboxPage")
     }
+
+    private var hasDesktop: Bool { AppModel.inboxDesktop || model.isDemo }
+    private var places: String { hasDesktop ? "Downloads and on the Desktop" : "Downloads" }
 
     private func choose(_ items: [InboxItem]) {
         let panel = NSOpenPanel()

@@ -18,6 +18,8 @@ final class DetailsDraft: ObservableObject, Identifiable {
     @Published var message: String?
     /// 0.3: the due date of one file.
     @Published var due: Date?
+    /// 0.4: whether the due date comes back.
+    @Published var repeats: Repeat = .never
     let initialNote: String
     /// Groups made in this window; they go again on Cancel.
     var createdGroups: [UUID] = []
@@ -45,6 +47,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
         note = record?.note ?? ""
         initialNote = record?.note ?? ""
         due = record?.due
+        repeats = record?.repeats ?? .never
     }
 
     /// Cancel: a group made here and not saved goes again.
@@ -74,6 +77,8 @@ final class DetailsDraft: ObservableObject, Identifiable {
                 model.library.setNote(cleanNote, links: links, forPath: paths[0])
             }
             if record?.due != due { model.library.setDue(due, path: paths[0]) }
+            let wanted: Repeat = due == nil ? .never : repeats
+            if (record?.repeats ?? .never) != wanted { model.library.setRepeat(wanted, path: paths[0]) }
             model.writeFinderComment(paths[0], note: cleanNote, oldNote: initialNote.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         for p in paths {
@@ -161,10 +166,43 @@ struct DetailsView: View {
         VStack(alignment: .leading, spacing: 10) {
             row("tag.fill", Palette.tags, "Tags") { tagsPart }
             row("square.stack.3d.up.fill", Palette.groups, "Groups") { groupsPart }
+            let sets = model.library.liveTagSets
+            if !sets.isEmpty {
+                row("tag.circle.fill", Palette.tagSets, "Tag sets") {
+                    Flow(spacing: 4) {
+                        ForEach(sets) { set in
+                            let on = set.tags.allSatisfy { t in draft.tags.contains { $0.lowercased() == t.lowercased() } }
+                                && (set.group.map { draft.groups.contains($0) } ?? true)
+                            TagSetChip(set: set, on: on) {
+                                for t in set.tags where !draft.tags.contains(where: { $0.lowercased() == t.lowercased() }) {
+                                    draft.tags.append(model.allTags.first { $0.name.lowercased() == t.lowercased() }?.name ?? t)
+                                }
+                                if let g = set.group, model.library.activeGroups.contains(where: { $0.id == g }) { draft.groups.insert(g) }
+                            }
+                        }
+                    }
+                }
+            }
             if draft.single {
                 row("link", Palette.links, "Links") { linksPart }
                 row("note.text", Palette.notes, "Note", key: "⌘N") { notePart }
-                row("calendar.badge.clock", Palette.due, "Due") { DueRow(due: $draft.due) }
+                row("calendar.badge.clock", Palette.due, "Due") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        DueRow(due: $draft.due)
+                        if draft.due != nil {
+                            HStack(spacing: 6) {
+                                RepeatPicker(repeats: $draft.repeats)
+                                if model.library.record(forPath: draft.paths[0])?.due != nil {
+                                    DoneButton(repeats: model.library.record(forPath: draft.paths[0])?.repeats ?? .never) {
+                                        model.markDone(path: draft.paths[0])
+                                        let r = model.library.record(forPath: draft.paths[0])
+                                        draft.due = r?.due; draft.repeats = r?.repeats ?? .never
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 row("square.and.arrow.up", Palette.paragon, "Send") {
                     HStack(spacing: 6) {
                         Button { model.paragonTask(draft.paths[0]) } label: { chip("PARAGON task", "checkmark.circle", Palette.paragon, key: "⇧⌘P") }
@@ -434,16 +472,16 @@ struct DetailsView: View {
                     }
                     Spacer(minLength: 4)
                     Button { openLink(link) } label: {
-                        HStack(spacing: 3) { Image(systemName: "arrow.up.forward"); Text("Open"); if i < 5 { KeyHint(key: "⇧⌘\(i + 1)") } }
+                        HStack(spacing: 3) { Image(systemName: "arrow.up.forward"); Text("Open"); if i < 5 { KeyHint(key: "⇧⌥⌘\(i + 1)") } }
                     }
                     .buttonStyle(.borderedProminent).tint(Palette.open).controlSize(.small).focusEffectDisabled()
-                    .keyboardShortcut(i < 5 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [.command, .shift]) : nil)
+                    .keyboardShortcut(i < 5 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [.command, .shift, .option]) : nil)
                     .accessibilityIdentifier("linkOpen")
                     Button { draft.links.removeAll { $0.id == link.id } } label: {
-                        HStack(spacing: 3) { Text("Remove"); if i < 5 { KeyHint(key: "⇧⌥⌘\(i + 1)") } }
+                        HStack(spacing: 3) { Text("Remove"); if i < 5 { KeyHint(key: "⌃⇧⌥⌘\(i + 1)") } }
                     }
                     .controlSize(.small).foregroundStyle(Palette.remove)
-                    .keyboardShortcut(i < 5 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [.command, .shift, .option]) : nil)
+                    .keyboardShortcut(i < 5 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [.command, .shift, .option, .control]) : nil)
                     .accessibilityIdentifier("linkRemove")
                 }
                 .padding(.horizontal, 4).padding(.vertical, 2)
@@ -591,6 +629,13 @@ struct DetailsView: View {
                     .keyboardShortcut("k", modifiers: .command).accessibilityIdentifier("addTick")
                 Button { dictate() } label: { KeyLabel(title: "Dictate", symbol: "mic.fill", key: "⇧⌘D") }
                     .keyboardShortcut("d", modifiers: [.command, .shift]).accessibilityIdentifier("dictate")
+                // 0.4: a ready text (Settings › General › Note templates).
+                Menu {
+                    ForEach(model.library.liveTemplates) { t in
+                        Button(t.name) { draft.note = NoteTemplate.inserted(t.text, into: draft.note); focus = .note }
+                    }
+                } label: { Label("Template", systemImage: "doc.text") }
+                .fixedSize().accessibilityIdentifier("noteTemplate")
                 Spacer(minLength: 0)
             }
             .controlSize(.small)

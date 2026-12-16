@@ -24,6 +24,8 @@ final class UndoStep {
 struct InboxItem: Identifiable, Hashable {
     let url: URL
     let added: Date
+    /// 0.4: "Downloads" or "Desktop".
+    var place = "Downloads"
     var id: String { url.path }
     var name: String { url.lastPathComponent }
 }
@@ -215,9 +217,35 @@ extension AppModel {
 
     // MARK: Groups
 
-    /// A new group with the files of a folder (not the folders inside it), opened at once.
-    func makeGroup(fromFolder folder: String) {
-        let files = contents(of: folder).filter { !$0.isFolder }.map(\.path)
+    /// A new group with the files of a folder, opened at once. With `deep` (0.4), also the files in the folders
+    /// inside it (hidden files and the app's own folder left out; an app or other package counts as one file;
+    /// at most 3,000).
+    func makeGroup(fromFolder folder: String, deep: Bool = false) {
+        guard deep else { finishGroup(fromFolder: folder, files: contents(of: folder).filter { !$0.isFolder }.map(\.path), deep: false, capped: false); return }
+        // The folders inside are looked through in the background, so a big folder never stops the window.
+        let base = url(folder), root = self.root, aliases = self.aliases
+        say("Looking through \(folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent)…")
+        Task.detached(priority: .userInitiated) {
+            var files: [String] = []
+            var capped = false
+            if let e = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
+                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+                while let u = e.nextObject() as? URL {
+                    let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+                    if v?.isDirectory == true && v?.isPackage != true { continue }
+                    guard let p = Rules.relativePath(of: u, root: root, aliases: aliases), !p.isEmpty,
+                          p != AppModel.ownFolder, !p.hasPrefix(AppModel.ownFolder + "/") else { continue }
+                    if files.count >= 3000 { capped = true; break }
+                    files.append(p)
+                }
+            }
+            files.sort { $0.localizedStandardCompare($1) == .orderedAscending }
+            let found = files, cut = capped
+            await MainActor.run { self.finishGroup(fromFolder: folder, files: found, deep: true, capped: cut) }
+        }
+    }
+
+    private func finishGroup(fromFolder folder: String, files: [String], deep: Bool, capped: Bool) {
         var name = folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent
         let taken = Set(library.liveGroups.map { $0.name.lowercased() })
         if taken.contains(name.lowercased()) {
@@ -233,7 +261,8 @@ extension AppModel {
         search = ""
         page = .group(group.id)
         tick += 1
-        say("Made the group \(name) with \(files.count) files. They stay in their folder.", undo: true)
+        say("Made the group \(name) with \(files.count) files" + (deep ? ", also from the folders inside" : "")
+            + (capped ? ". Only the first 3,000 were taken" : "") + ". They stay where they are.", undo: true)
     }
 
     /// The files of a group, as places on the Mac (only the ones that are there).
@@ -423,20 +452,36 @@ extension AppModel {
                : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
     }
 
-    /// Files added to Downloads in the last 30 days that were not put away or kept.
+    /// 0.4: the Desktop as a second Inbox (Settings › Inbox; off at first).
+    var desktopFolder: URL {
+        isDemo ? root.deletingLastPathComponent().appendingPathComponent("Desktop")
+               : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+    }
+
+    static var inboxDesktop: Bool {
+        get { UserDefaults.standard.object(forKey: "inboxDesktop") as? Bool ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: "inboxDesktop") }
+    }
+
+    /// Files added to Downloads (and, when switched on, the Desktop) in the last 30 days that were not put away or kept.
     func readInbox() {
-        let folder = downloadsFolder
         let kept = Set(UserDefaults.standard.stringArray(forKey: isDemo ? "demoInboxKept" : "inboxKept") ?? [])
-        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.addedToDirectoryDateKey, .creationDateKey],
-                                                                  options: [.skipsHiddenFiles])) ?? []
         let since = Date().addingTimeInterval(-30 * 86400)
-        inbox = items.compactMap { u in
-            let v = try? u.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
-            let added = v?.addedToDirectoryDate ?? v?.creationDate ?? .distantPast
-            guard added >= since, !kept.contains(u.lastPathComponent + "|" + String(Int(added.timeIntervalSince1970))) else { return nil }
-            if u.pathExtension == "download" || u.pathExtension == "crdownload" { return nil }
-            return InboxItem(url: u, added: added)
-        }.sorted { $0.added > $1.added }
+        var places: [(URL, String)] = [(downloadsFolder, "Downloads")]
+        if Self.inboxDesktop || isDemo { places.append((desktopFolder, "Desktop")) }
+        var out: [InboxItem] = []
+        for (folder, place) in places {
+            let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.addedToDirectoryDateKey, .creationDateKey],
+                                                                      options: [.skipsHiddenFiles])) ?? []
+            out += items.compactMap { u in
+                let v = try? u.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
+                let added = v?.addedToDirectoryDate ?? v?.creationDate ?? .distantPast
+                guard added >= since, !kept.contains(u.lastPathComponent + "|" + String(Int(added.timeIntervalSince1970))) else { return nil }
+                if u.pathExtension == "download" || u.pathExtension == "crdownload" { return nil }
+                return InboxItem(url: u, added: added, place: place)
+            }
+        }
+        inbox = out.sorted { $0.added > $1.added }
     }
 
     /// Leaves files in Downloads and takes them off the Inbox.
@@ -446,7 +491,7 @@ extension AppModel {
         kept += items.map { $0.name + "|" + String(Int($0.added.timeIntervalSince1970)) }
         UserDefaults.standard.set(Array(kept.suffix(500)), forKey: key)
         readInbox()
-        say(items.count == 1 ? "Kept in Downloads, off the Inbox." : "Kept \(items.count) in Downloads, off the Inbox.")
+        say(items.count == 1 ? "Kept where it is, off the Inbox." : "Kept \(items.count) where they are, off the Inbox.")
     }
 
     /// Moves new Downloads into a folder of iCloud Drive, then opens their details to tag them.
@@ -462,10 +507,12 @@ extension AppModel {
                 try fm.moveItem(at: item.url, to: url(target))
                 step.moves.append((now: url(target), back: item.url))
                 moved.append(target)
+                inboxMemory.learn(name: item.name, folder: folder)
             } catch { problems.append("\(item.name): \(error.localizedDescription)") }
         }
         readInbox()
         if !moved.isEmpty {
+            saveInboxMemory()
             keepUndo(step)
             Recents.shared.used(folders: [folder])
             for p in moved { library.touch(path: p); remember(p) }
@@ -575,6 +622,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Reminders()
     private var asked = false
     private var timer: Timer?
+    /// 0.4: new screenshots are looked at every minute (only while that switch is on: it returns at once otherwise).
+    private var shotTimer: Timer?
 
     static var tidyOn: Bool {
         get { UserDefaults.standard.object(forKey: "tidyOn") as? Bool ?? true }
@@ -597,6 +646,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         // The app stays open: the tidy count is brought up to date every hour.
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
             MainActor.assumeIsolated { model.readInbox(); model.runRules(); Reminders.shared.planAll(model) }
+        }
+        shotTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            MainActor.assumeIsolated { model.runScreenshots() }
         }
     }
 
@@ -624,7 +676,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 guard let day = record.due, var when = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day), when > Date().addingTimeInterval(-60) else { continue }
                 if when < Date() { when = Date().addingTimeInterval(5) }
                 let content = UNMutableNotificationContent()
-                content.title = "Due today: \(record.name)"
+                content.title = "Due today: \(record.name)" + (record.repeats == .never ? "" : " (\(record.repeats.word.lowercased()))")
                 content.body = record.hasNote ? record.note.components(separatedBy: "\n").first ?? "" : "Click to see the file in AMS File Mate."
                 content.userInfo = ["path": record.path]
                 content.sound = .default

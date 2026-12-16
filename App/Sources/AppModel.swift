@@ -4,7 +4,7 @@ import FileMateCore
 
 /// The pages of the main window.
 enum Page: Hashable {
-    case start, folders, tags, tag(String), groups, group(UUID), recent, inbox, settings
+    case start, folders, tags, tag(String), groups, group(UUID), recent, inbox, calendar, settings
 }
 
 /// One file or folder as a row shows it.
@@ -39,7 +39,7 @@ final class AppModel: ObservableObject {
     let store: LibraryStore
     let bookmarks: BookmarkStore
     /// The app's own folder inside iCloud Drive; not shown in the lists.
-    static let ownFolder = "AMS File Mate"
+    nonisolated static let ownFolder = "AMS File Mate"
 
     @Published var library = Library()
     @Published var page: Page = .start
@@ -79,6 +79,19 @@ final class AppModel: ObservableObject {
     @Published var savingSearch = false
     /// 0.3: new files in Downloads (the Inbox page).
     @Published var inbox: [InboxItem] = []
+    /// 0.4: the jump box (⌘K), the sheets for tagging a whole folder, empty folders, files removed in the app,
+    /// a tag set, a note template; the month the calendar shows; the line of a copy that is running.
+    @Published var jumping = false
+    @Published var tagInsideFolder: String?
+    @Published var emptyFoldersIn: String?
+    @Published var removedOpen = false
+    @Published var tagSetEdit: TagSet?
+    @Published var templateEdit: NoteTemplate?
+    @Published var calendarMonth = Date()
+    @Published var copyProgress: String?
+    /// Where files from the Inbox were put away (this Mac only), for the one-click suggestion.
+    var inboxMemory = InboxMemory()
+    var screenshotsRunning = false
 
     var tagCache: [String: [FinderTag]] = [:]
     private var searchTask: Task<Void, Never>?
@@ -107,6 +120,7 @@ final class AppModel: ObservableObject {
         if isDemo { Demo.fill(self) }
         heal()
         readAllTags()
+        loadInboxMemory()
         readInbox()
     }
 
@@ -157,6 +171,7 @@ final class AppModel: ObservableObject {
         tick += 1
         readInbox()
         runRules()
+        runScreenshots()
         Reminders.shared.planAll(self)
     }
 
@@ -441,7 +456,7 @@ final class AppModel: ObservableObject {
             do {
                 var inTrash: NSURL?
                 try FileManager.default.trashItem(at: url(path), resultingItemURL: &inTrash)
-                if let inTrash { step.moves.append((now: inTrash as URL, back: url(path))) }
+                if let inTrash { step.moves.append((now: inTrash as URL, back: url(path))); RemovedLog.add(path: path, trash: inTrash as URL, demo: isDemo) }
                 library.pathRemoved(path)
                 for (name, list) in tagIndex {
                     let kept = list.filter { $0 != path && !$0.hasPrefix(path + "/") }

@@ -1,6 +1,6 @@
 # AMS File Mate — specification
 
-Version 0.3.1 (4), 16 December 2026. Mac only.
+Version 0.4 (5), 16 December 2026. Mac only.
 
 ## What it is
 
@@ -21,6 +21,7 @@ of this layer.
 | Safety copies of library.json | `~/Library/Application Support/AMS File Mate/Safety copies/`, one per day, last 14 | No |
 | The Mac's pointers to files (to find a file again after a rename or move in Finder) | `~/Library/Application Support/AMS File Mate/bookmarks.plist` | No |
 | Settings (Finder key on/off, Settings tab, `viewMode`, `noteInFinder`, `tidyOn`/`tidyDay`/`tidyHour`) | The app's own defaults | No |
+| 0.4, this Mac only: Desktop as Inbox (`inboxDesktop`), screenshots (`screenshotsOn`, `screenshotsSince`, `screenshotsSeen`), where Inbox files went (`inboxMemory`, last 300), look-alike tags set aside (`notSameTags`), files removed in the app (`removedLog`, last 100); the demo uses `demo…` keys | The app's own defaults | No |
 | Inbox files you chose to keep in Downloads | The app's own defaults (`inboxKept`, last 500; the demo uses `demoInboxKept`) | No |
 | Folders you moved to last (Move to, Put away in a recent folder) | The app's own defaults (with the last used chips) | No |
 | A note's Finder comment (since 0.3) | On the file itself (Finder's Get Info comment) | Yes (iCloud) |
@@ -33,7 +34,17 @@ to `~/Desktop` and `~/Documents`. The app treats them as folders of iCloud Drive
 `~/Documents/x.pdf` is `Documents/x.pdf` here, and tags and search look in both places. The two link folders can be
 opened but never renamed, moved or removed in the app.
 
-### library.json (format 2 since 0.3)
+### library.json (format 3 since 0.4)
+
+- `format`: 3. A 0.3 app re-encodes only the fields it knows, so it would drop the 0.4 parts: it reads a format-3 file
+  as "newer" and never writes over it (red band). Put 0.4 on every Mac.
+- New in 3: a record and a group have `repeats` (`never`, `month`, `year`) and `repeatFrom` (the date he picked); the library has `tagSets` (`id`, `name`,
+  `tags`, `group`, `changed`, `removed`), `templates` (`id`, `name`, `text`, `changed`, `removed`) and `folderPins`
+  (favourite folders: `id`, `path`, `changed`, `removed`). All three are joined between Macs like groups (newer
+  `changed` wins). The two starter templates (Invoice, Contract) have fixed ids, so two Macs never make them twice;
+  they are offered without being stored until changed or removed.
+
+### library.json (format 2, 0.3)
 
 - `format`: 2 (0.1 and 0.2 wrote 1). 0.3 always writes at least 2, so 0.2 sees a newer file and never overwrites it.
 - New in 2: a record has `pinned` (date pinned, or none) and `due` (date, or none); a group has `parent` (the group it
@@ -65,14 +76,15 @@ opened but never renamed, moved or removed in the app.
 
 ## The window
 
-Side list (⌘1–⌘7): Start, Folders, Tags, Groups, Recent, Inbox (with the number of new files), Settings. Version line at the bottom of the side list.
+Side list (⌘1–⌘8): Start, Folders, Tags, Groups, Recent, Inbox (with the number of new files), Calendar, Settings. Version line at the bottom of the side list.
 Search field on top (⌘F; Esc clears; the Clear button shows "esc").
 
 ### Keys (every button shows its key in grey inside it)
 
 | Where | Button | Key |
 |---|---|---|
-| Everywhere in the window | Side list pages | ⌘1–⌘7 |
+| Everywhere in the window | Side list pages | ⌘1–⌘8 |
+| | Go to (jump box; not while a sheet is open, where ⌘K is the tick box) | ⌘K |
 | | Undo the last change (Edit › Undo; in a text box it undoes typing first) | ⌘Z |
 | | Search | ⌘F |
 | | New group (menu File › New Group; off while a sheet is open) | ⌘N |
@@ -107,8 +119,15 @@ Search field on top (⌘F; Esc clears; the Clear button shows "esc").
 | A tag's page | Name and colour | ⌥⌘E |
 | Groups page | Show archived | ⌥⌘A |
 | Menu Group (on a group's page) | Combine PDFs / Email / Zip | ⌃⌥⌘P / ⌃⌥⌘E / ⌃⌥⌘Z |
+| | Open all its files / Copy all its files to… (0.4) | ⌥⌘O / ⌃⌥⌘C |
+| Folders (0.4) | Add to favourites / Favourite (a folder's page) | ⇧⌘S |
+| | Empty folders | ⇧⌘E |
+| Recent (0.4) | Removed in the app | ⇧⌘T |
+| Calendar (0.4) | Back / Today / Next | ⌘[ / ⌘T / ⌘] |
+| Jump box (0.4) | Choose / Go / Close | ↑ ↓ / ↩ / Esc |
+| Note template sheet (0.4) | Tick box / Save | ⌘K / ⌘↩ |
 | Inbox | Put away / Keep in Downloads / Look again | ⇧⌘M / ⌥⌘K / ⌘R |
-| Details / panel (one file) | Open link 1–5 / Remove link 1–5 | ⇧⌘1–5 / ⇧⌥⌘1–5 |
+| Details / panel (one file) | Open link 1–5 / Remove link 1–5 (0.4; were ⇧⌘1–5 / ⇧⌥⌘1–5) | ⇧⌥⌘1–5 / ⌃⇧⌥⌘1–5 |
 | | Tick box in the note / Dictate | ⌘K / ⇧⌘D |
 | | Due date | ⇧⌘U |
 | | PARAGON task / Copy link | ⇧⌘P / ⇧⌘C |
@@ -260,7 +279,7 @@ guide amber · What's new pink · Filter plum · Views denim · Inbox cobalt · 
 Pinned orchid · PARAGON lavender · Remove red · a link's Open button full green (his pick). Grey letters in a button = its key.
 No teal.
 
-## Known limits (0.3)
+## Known limits (0.4)
 
 - Mac only. No iPhone app yet.
 - A file that is in iCloud but not on this Mac: name, tags, notes and links work; it cannot be searched inside.
@@ -275,6 +294,12 @@ No teal.
 - Drag-to-sort in a group works only with no filter on and in the List view.
 - A file moved in Finder on **another** Mac is found here only if this Mac's own pointer follows it; otherwise "Not found".
 - The Finder key needs the app open; nothing restarts it if it is quit.
+- (0.4) Screenshots are only renamed when the Mac keeps them inside iCloud Drive (such as a Desktop in iCloud); only
+  pictures, and only ones taken after the switch was turned on, while the app is open (checked every minute).
+- (0.4) Tags no file uses: only the names the app keeps itself (automatic tags, kept searches, tag sets). Finder's own
+  list of tags cannot be changed from the app.
+- (0.4) Empty folders looks at most at 20,000 items; a folder holding only empty folders shows after those are removed.
+- (0.4) The Inbox suggestion learns only from files put away in the app, on this Mac.
 
 ## Added in 0.3 (every detail)
 
@@ -337,7 +362,7 @@ comment when the comment is empty or still the old note — a comment written by
 the front tab's address and title (needs permission once). A mail: the box takes an `amsmailcompanion://` link from the
 clipboard. PARAGON task (⇧⌘P) opens `amspara://capture?text=<file name> + File Mate link&target=inbox`; nothing in PARAGON
 is changed by File Mate. Copy link (⇧⌘C) copies `amsfilemate://file?path=<path>`; opening it brings File Mate to the
-front with that file's details. Keys per link row: Open ⇧⌘1–5, Remove ⇧⌥⌘1–5.
+front with that file's details. Keys per link row: Open ⇧⌘1–5, Remove ⇧⌥⌘1–5 (0.4: Open ⇧⌥⌘1–5, Remove ⌃⇧⌥⌘1–5).
 
 **File work**: Undo (⌘Z, and the Undo button on the bottom line for 8 seconds). Undo puts back only the last step,
 and only until something else is saved: a change without its own Undo (a tick in a group note, a new tile) or a change
@@ -385,3 +410,105 @@ folders).
   sorting a group, links both ways, tick boxes, rename-many plans, tag rename/merge, app links, format 2 round trip.
 - Tests: `swift test --package-path Core` (rules, joining two Macs, storage, tags on a real temporary file; since 0.2
   `PicksTests`: latest 5, a tag's stable colour, what Rename selects, filtering by typing).
+
+## Added in 0.4 (every detail)
+
+His 19 picks of 16 Dec 2026 (the 20th, older versions of a file, was not picked).
+
+**Due mark on group tiles**: a group with a due date shows, on its tile (Start, Groups page, groups inside a group),
+`calendar.badge.clock` (or `repeat` when it repeats) and the day ("19 Dec", or "Overdue"), in the due colour (grape).
+
+**Small pictures on group tiles**: the first three files of the group as 14-point Quick Look pictures, under the name.
+
+**Repeating due dates** (`Repeat`: Once / Every month / Every year): a picker beside the due date in Details and in Edit
+group (only shown when there is a date). `Repeat.next(after:from:today:)` steps one month or year, counted from the date
+he picked (`repeatFrom`, set with the due date; kept by Done) each time (31 Jan → 28 Feb → 31 Mar, also over several
+Done clicks; 29 Feb in a leap year → 28 Feb, back to 29 Feb in the next leap year), and keeps stepping until the date is today or later. **Done** (a small
+outlined button with `checkmark.circle`): on Due soon rows (files and groups), on a group's page, in Details, and in a
+file's right-click menu. A repeating file/group moves to the next date; a single one loses its date (and its repeat).
+A repeating group also moves on by itself when the last open tick box of its note is ticked (`rollIfAllTicked`); then
+every box is open again (`Checklist.unticked`). Done and the roll have an Undo step. The reminder title says
+"(every month)" for a repeating file. The repeat mark (`repeat`, grape) shows after the due mark in file rows and Due soon.
+
+**Calendar** (side list ⌘7, colour crimson; Settings moved to ⌘8): a month grid (weeks start on the Mac's first
+weekday), today marked with a filled number. Each due file (`doc`, grape) and group (its own picture and colour) on its
+day, at most three per day then "+ N more"; a repeating one also on every day it comes back in that month (paler,
+with the repeat mark; `Repeat.days(from:in:)`, end of the month not counted). Click: a file opens its Details, a group
+its page. Back ⌘[, Today ⌘T, Next ⌘].
+
+**Make a group of a folder, also the folders inside**: Make a group (⌥⌘G) on a folder that has folders inside asks
+(Only the files in this folder / Also the files in the folders inside it / Cancel). Right-click a folder › Make a group
+of everything inside does the second at once. Deep: hidden files and the app's own folder left out, a package (app)
+counts as one file, at most 3,000 (the line says so), sorted by path.
+
+**Tag everything inside** (right-click a folder): sheet with a tag box and Pick a tag; "Tag them" (↩) / Cancel (Esc).
+Every file in the folder and its folders (at most 3,000, hidden files and the app's own folder left out) gets the
+tag, in the background; one Undo step; the tag goes to Last used.
+
+**Tag sets** (`TagSet`, colour coral, mark `tag.circle`): Tags page › Tag sets › New set; sheet with name, tags (type or
+Pick; pills with a cross), an optional group, Remove this set, Cancel/Save. In Details and the Finder panel a "Tag sets"
+row of chips (name and a small count of tags + group); a click puts the set's tags and group in the draft (saved with
+Save); a chip shows a tick when all of it is on already. A renamed or joined tag follows in sets.
+
+**Tags that look the same** (`TagWork.lookAlike`): same but for capitals; one is the other plus s, es, n or en (both 3
+letters or more); or one letter apart when both have 5 letters or more. Grouped (`lookAlikes`), most used first. A band
+on top of the Tags page (colour rust, `equal.circle.fill`): pills with counts, "Join into <first>" (every file of the
+others gets the first; one Undo; colour of the first kept) and "Not the same" (remembered on this Mac).
+
+**Tags no file uses**: the names in automatic tags, kept searches and tag sets that no file carries. A part at the end
+of the Tags page: pills with a cross (one) and "Remove all N" / "Remove it". Removing drops the rule, takes the tag out
+of searches' filters and out of sets (`forgetTag`), one Undo. Finder's own tag list is not touched (said on screen).
+
+**Desktop as a second Inbox**: Settings › Inbox switch (off at first; the demo always shows it). Desktop files of the
+last 30 days join the Inbox, each row marked "Desktop"/"Downloads" when the switch is on. "Keep in Downloads" reads
+"Keep where it is" then.
+
+**Inbox suggestion** (`InboxMemory`, this Mac, last 300): putting a file away remembers its name words (letters only,
+3+ letters, no ending) and kind with the folder. A new Inbox file that shares at least one word with an earlier one
+gets a dashed "Put in <folder>" button (2 points a shared word, 1 for the same kind, newest wins a tie, only a folder
+that still exists). One click puts it away there (then Details opens as with Put away).
+
+**Screenshots**: Settings › Screenshots switch (off at first; turning it on notes the time). Every minute while the app
+is open (and when it comes to the front), the Mac's screenshot folder (`com.apple.screencapture` `location`, else
+~/Desktop) is looked at — only when it is inside iCloud Drive (Settings says so in red otherwise). A picture added since
+the switch, named like a Mac screenshot ("Screenshot…", "Screen Shot…", "Bildschirmfoto…") or carrying the Mac's
+screen-capture mark while it still has the Mac's date-and-time name (another language), is renamed
+"yyyy-MM-dd Screenshot HH.mm.ss.png" (" 2" etc. if taken; never overwrites) and gets the tag Screenshot. Each one only
+once (`screenshotsSeen`, the moment it was made, last 500, this Mac): a name he gives it afterwards is kept.
+
+**Empty folders** (⇧⌘E on the Folders page, colour sand): a sheet that looks through the folder shown (iCloud Drive at
+the top) for folders holding nothing but .DS_Store (a custom folder icon, a hidden file or an iCloud placeholder counts as something); the top links (Desktop, Documents), packages, hidden folders
+and the app's own folder are never offered; at most 20,000 items. Tick boxes, Tick all, "Remove N" asks first, then
+Remove (Trash, Undo); each folder is looked at again just before, and one that is no longer empty stays.
+
+**Go to** (⌘K, or "Go to ⌘K" beside the search; colour cornflower): a sheet with a box; pages, groups (archived marked),
+tags, and folders (favourites, recent move folders, folders of known files). Every typed word must be in the name or
+kind; at most 30; ↑ ↓ choose, ↩ goes, Esc closes. ⌘K works only in the window itself (inside a sheet it is the tick box).
+
+**Open all its files** (⌥⌘O; Share and more on a group's page, the Group menu, right-click a group tile): opens every
+file (not folders); with more than 10 it asks first.
+
+**Favourite folders** (`FolderPin`, colour lemon, `star.fill`): right-click a folder › Add to / Remove from favourite
+folders, or on a folder's page "Add to favourites" / "Favourite" (⇧⌘S). A row of chips under the folder line on every
+Folders page; the open one is filled; right-click a chip removes it. They follow a rename or move in the app and go
+when the folder is removed. (The group editor's Picture field now has `photo.fill`, so the star means only this.)
+
+**Removed in the app** (⇧⌘T on the Recent page, colour emerald): every file removed in the app is noted with its place
+in the Trash (`RemovedLog`). The sheet lists them newest first; "Put back" moves one from the Trash to its old place
+(making its folder again if needed; refused when something has that name there). Gone from the Trash: "No longer in
+the Trash" and Forget. A file that went back by Undo is forgotten.
+
+**Note templates** (`NoteTemplate`, colour mocha): Details › Note › Template menu adds the text at the end of the note.
+Starters: Invoice ("Amount: / Paid on: / Paid by: ") and Contract ("Ends on: / Notice period: / ☐ Cancelled").
+Settings › General › Note templates: chips (click to change) and New template; sheet with name, text, Tick box (⌘K),
+Remove this template, Cancel / Save (⌘↩).
+
+**Copy all its files to…** (⌃⌥⌘C; Share and more, Group menu): choose any folder (a USB stick too). In the background,
+each file read through the Mac's file coordinator (an iCloud-only file is fetched first) and copied; a name that is
+there gets " 2", " 3"…; a line at the bottom "Copying 3 of 12…"; at the end Finder shows the folder, or the line lists
+what could not be copied.
+
+**Tests** (More04Tests, 5): repeating next date and roll with unticking; look-alike tags; Inbox suggestion; screenshot
+names; tag sets / templates / favourites joined between Macs, renamed tags in sets, unused tags, format 3 round trip.
+38 Core tests in all.
+

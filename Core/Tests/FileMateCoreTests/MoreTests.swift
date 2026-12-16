@@ -30,7 +30,7 @@ final class MoreTests: XCTestCase {
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         let back = try d.decode(Library.self, from: e.encode(lib))
         XCTAssertEqual(try e.encode(back), try e.encode(lib), "every 0.3 part comes back")
-        XCTAssertTrue(String(decoding: try e.encode(Library(format: 1)), as: UTF8.self).contains("\"format\":2"))
+        XCTAssertTrue(String(decoding: try e.encode(Library(format: 1)), as: UTF8.self).contains("\"format\":3"))
     }
 
     func testGroupsInsideGroupsNeverLoop() {
@@ -125,7 +125,7 @@ final class MoreTests: XCTestCase {
         other.setGroupDue(nil, group: g.id, now: t0.addingTimeInterval(9))
         lib.merge(other)
         XCTAssertNil(lib.groups.first?.due, "the newer change wins")
-        XCTAssertEqual(Library.currentFormat, 2)
+        XCTAssertEqual(Library.currentFormat, 3)
     }
 
     func testTagRenameAndSuggestions() {

@@ -81,6 +81,16 @@ enum Palette {
     static let due = colour(named: "grape")
     static let pinned = colour(named: "orchid")
     static let paragon = colour(named: "lavender")
+    // 0.4
+    static let calendar = colour(named: "crimson")
+    static let jump = colour(named: "cornflower")
+    static let empty = colour(named: "sand")
+    static let putBack = colour(named: "emerald")
+    static let tagSets = colour(named: "coral")
+    static let templates = colour(named: "mocha")
+    static let lookAlike = colour(named: "rust")
+    static let favourite = colour(named: "lemon")
+    static let screenshots = colour(named: "navy")
 
     /// The colour of a tag everywhere in the app: its Finder colour; a tag with no colour in Finder gets a
     /// colour of the palette picked by its name (always the same one for the same name). Never grey, never teal.

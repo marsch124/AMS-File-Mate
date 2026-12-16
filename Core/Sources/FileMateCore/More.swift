@@ -181,7 +181,7 @@ extension Library {
 
     public mutating func setGroupDue(_ date: Date?, group id: UUID, now: Date = Date()) {
         guard let g = groups.firstIndex(where: { $0.id == id && !$0.removed }), groups[g].due != date else { return }
-        groups[g].due = date; groups[g].changed = now
+        groups[g].due = date; groups[g].repeatFrom = date; groups[g].changed = now
     }
 
     public mutating func setPinned(_ on: Bool, path: String, now: Date = Date()) {
@@ -195,6 +195,7 @@ extension Library {
         let i = ensureRecord(forPath: path, now: now)
         guard files[i].due != date else { return }
         files[i].due = date
+        files[i].repeatFrom = date
         files[i].changed = now
     }
 
@@ -302,6 +303,7 @@ extension Library {
             searches[i].filter.tags = TagWork.renamed(searches[i].filter.tags, from: old, to: new)
             searches[i].changed = now
         }
+        tagSetsRenamed(from: old, to: new, now: now)
     }
 
     /// Undo: puts back every record, group, search and rule as it was in `before`. What changed since gets a new
@@ -323,6 +325,9 @@ extension Library {
         back(&groups, before.groups, stamp: { $0.changed = now }, drop: { $0.removed = true; $0.files = [] })
         back(&searches, before.searches, stamp: { $0.changed = now }, drop: { $0.removed = true })
         back(&rules, before.rules, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&tagSets, before.tagSets, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&templates, before.templates, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&folderPins, before.folderPins, stamp: { $0.changed = now }, drop: { $0.removed = true })
     }
 }
 
