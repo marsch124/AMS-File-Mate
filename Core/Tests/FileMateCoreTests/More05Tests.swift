@@ -167,4 +167,22 @@ final class More05Tests: XCTestCase {
         let old = try d.decode(Library.self, from: Data(#"{"format":3,"files":[{"path":"a.pdf"}],"groups":[]}"#.utf8))
         XCTAssertEqual(old.files.first?.remindDaysBefore, 0)
     }
+
+    func testNoLoops() {
+        var lib = Library()
+        let a = lib.addGroup(name: "A", colour: "red", symbol: "x"), b = lib.addGroup(name: "B", colour: "red", symbol: "x")
+        let c = lib.addGroup(name: "C", colour: "red", symbol: "x")
+        lib.groups[1].parent = a.id; lib.groups[2].parent = b.id
+        XCTAssertFalse(lib.joinGroups(a.id, into: c.id), "never into a group inside it")
+        // Two Macs nested X in Y and Y in X: both still show.
+        var tags = Library()
+        tags.tagNests = [TagNest(tag: "X", parent: "Y"), TagNest(tag: "Y", parent: "X")]
+        XCTAssertEqual(tags.tagTree(["X", "Y", "Z"], open: []).map(\.name), ["Z", "X", "Y"])
+        // A join that would close a loop puts the joined tag at the top.
+        var j = Library()
+        j.setParentTag("A", of: "C"); j.setParentTag("C", of: "B")
+        j.tagRenamed(from: "A", to: "B")
+        XCTAssertNil(j.parentTag(of: "B"))
+        XCTAssertEqual(j.tagTree(["B", "C"], open: ["B"]).map(\.name), ["B", "C"])
+    }
 }

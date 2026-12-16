@@ -175,7 +175,8 @@ extension Library {
     /// Says false when either group is missing or they are the same.
     @discardableResult
     public mutating func joinGroups(_ from: UUID, into: UUID, now: Date = Date()) -> Bool {
-        guard from != into,
+        // Never into a group that sits inside `from` (its groups would end up inside each other and vanish).
+        guard from != into, !trail(of: into).contains(where: { $0.id == from }),
               let a = groups.firstIndex(where: { $0.id == from && !$0.removed }),
               let b = groups.firstIndex(where: { $0.id == into && !$0.removed }) else { return false }
         let src = groups[a]
@@ -383,6 +384,12 @@ extension Library {
             if tagNests[i].parent.lowercased() == low { tagNests[i].parent = new; tagNests[i].changed = now }
             if tagNests[i].tag.lowercased() == tagNests[i].parent.lowercased() { tagNests[i].removed = true; tagNests[i].changed = now }
         }
+        // A join can close a loop (C inside A, B inside C, A joined into B): the joined tag goes back to the top.
+        if let p = parentTag(of: new), !canNestTag(new, under: p) || p.lowercased() == new.lowercased() {
+            for i in tagNests.indices where !tagNests[i].removed && tagNests[i].tag.lowercased() == new.lowercased() {
+                tagNests[i].removed = true; tagNests[i].changed = now
+            }
+        }
     }
 
     /// The tags as a folded tree: each tag below the one it sits inside, by name. Tags in `open` show what is
@@ -407,6 +414,20 @@ extension Library {
             }
         }
         walk(top, 0)
+        // Tags caught in a loop (two Macs nested them inside each other) are never reached from the top: show them there.
+        let topLow = Set(top.map { $0.lowercased() })
+        func reachesTop(_ n: String) -> Bool {
+            var cur = n.lowercased(), steps = 0
+            while steps < 100 {
+                if topLow.contains(cur) { return true }
+                guard let p = parentTag(of: cur), let parent = byLow[p.lowercased()] else { return true }
+                cur = parent.lowercased(); steps += 1
+                if cur == n.lowercased() { return false }
+            }
+            return false
+        }
+        let loose = names.filter { !seen.contains($0.lowercased()) && !reachesTop($0) }
+        if !loose.isEmpty { walk(loose, 0) }
         return out
     }
 }
