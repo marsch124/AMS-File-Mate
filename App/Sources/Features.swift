@@ -678,20 +678,24 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             let centre = UNUserNotificationCenter.current()
             centre.removeAllPendingNotificationRequests()
             // 0.5: each due date also gets its earlier reminder when one is chosen ("Due in 7 days: …").
-            for record in due.prefix(60) {
+            // macOS keeps only 64 waiting reminders: files and groups, early and on the day, go in one list by time,
+            // and the soonest 60 are planned (room is left for the weekly tidy one).
+            var planned: [(at: Date, request: UNNotificationRequest)] = []
+            for record in due {
                 guard let day = record.due else { continue }
-                Reminders.planDue05(centre, id: "due-\(record.id.uuidString)", day: day, daysBefore: record.remindDaysBefore, name: record.name,
-                                    dayTitle: "Due today: \(record.name)" + (record.repeats == .never ? "" : " (\(record.repeats.word.lowercased()))"),
-                                    body: record.hasNote ? record.note.components(separatedBy: "\n").first ?? "" : "Click to see the file in AMS File Mate.",
-                                    userInfo: ["path": record.path])
+                planned += Reminders.dueRequests05(id: "due-\(record.id.uuidString)", day: day, daysBefore: record.remindDaysBefore, name: record.name,
+                                                   dayTitle: "Due today: \(record.name)" + (record.repeats == .never ? "" : " (\(record.repeats.word.lowercased()))"),
+                                                   body: record.hasNote ? record.note.components(separatedBy: "\n").first ?? "" : "Click to see the file in AMS File Mate.",
+                                                   userInfo: ["path": record.path])
             }
-            for group in dueGroups.prefix(30) {
+            for group in dueGroups {
                 guard let day = group.due else { continue }
-                Reminders.planDue05(centre, id: "due-group-\(group.id.uuidString)", day: day, daysBefore: group.remindDaysBefore, name: group.name,
-                                    dayTitle: "Due today: \(group.name)",
-                                    body: Checklist.summary(group.note).map { "\($0). Click to open the group." } ?? "Click to open the group in AMS File Mate.",
-                                    userInfo: ["group": group.id.uuidString])
+                planned += Reminders.dueRequests05(id: "due-group-\(group.id.uuidString)", day: day, daysBefore: group.remindDaysBefore, name: group.name,
+                                                   dayTitle: "Due today: \(group.name)",
+                                                   body: Checklist.summary(group.note).map { "\($0). Click to open the group." } ?? "Click to open the group in AMS File Mate.",
+                                                   userInfo: ["group": group.id.uuidString])
             }
+            for item in planned.sorted(by: { $0.at < $1.at }).prefix(60) { centre.add(item.request) }
             if tidy {
                 let content = UNMutableNotificationContent()
                 content.title = "Time to tidy your files"
