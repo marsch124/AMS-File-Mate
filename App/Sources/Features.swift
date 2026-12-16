@@ -358,6 +358,7 @@ extension AppModel {
         if paths.contains(where: { p in paths.contains { $0 != p && p.hasPrefix($0 + "/") } }) {
             return "A folder and a file inside it are both chosen. Rename them one at a time. Nothing was renamed."
         }
+        if let clash = Renamer.clash(names, parents: paths.map { Rules.parent(of: $0) }) { return clash + " Nothing was renamed." }
         for (p, n) in zip(paths, names) where n != (p as NSString).lastPathComponent {
             let target = Rules.join(Rules.parent(of: p), n)
             if fm.fileExists(atPath: url(target).path) && target.lowercased() != p.lowercased() && !paths.contains(target) {
@@ -610,8 +611,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     func planAll(_ model: AppModel) {
         guard !model.isDemo else { return }
         let due = model.library.dueFiles
+        let dueGroups = model.library.dueGroups
         let tidy = Self.tidyOn
-        guard !due.isEmpty || tidy else { UNUserNotificationCenter.current().removeAllPendingNotificationRequests(); return }
+        guard !due.isEmpty || !dueGroups.isEmpty || tidy else { UNUserNotificationCenter.current().removeAllPendingNotificationRequests(); return }
         let inbox = model.inbox.count
         let untagged = model.library.recent(limit: 60).filter { model.tags(of: $0.path).isEmpty && model.entry($0.path).exists }.count
         ask {
@@ -628,6 +630,18 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 content.sound = .default
                 let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: when)
                 centre.add(UNNotificationRequest(identifier: "due-\(record.id.uuidString)", content: content,
+                                                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            }
+            for group in dueGroups.prefix(30) {
+                guard let day = group.due, var when = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day), when > Date().addingTimeInterval(-60) else { continue }
+                if when < Date() { when = Date().addingTimeInterval(5) }
+                let content = UNMutableNotificationContent()
+                content.title = "Due today: \(group.name)"
+                content.body = Checklist.summary(group.note).map { "\($0). Click to open the group." } ?? "Click to open the group in AMS File Mate."
+                content.userInfo = ["group": group.id.uuidString]
+                content.sound = .default
+                let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: when)
+                centre.add(UNNotificationRequest(identifier: "due-group-\(group.id.uuidString)", content: content,
                                                  trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
             }
             if tidy {
@@ -650,12 +664,14 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         let path = info["path"] as? String
         let page = info["page"] as? String
+        let group = (info["group"] as? String).flatMap(UUID.init(uuidString:))
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 let model = AppModel.shared
                 NSApp.activate(ignoringOtherApps: true)
                 if let path, Rules.isSafePath(path) { model.search = ""; model.detailsPaths = [path] }
                 if page == "inbox" { model.search = ""; model.page = .inbox }
+                if let group, model.library.activeGroups.contains(where: { $0.id == group }) { model.search = ""; model.page = .group(group) }
             }
             completionHandler()
         }

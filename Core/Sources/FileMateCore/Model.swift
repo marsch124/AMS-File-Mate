@@ -87,13 +87,15 @@ public struct FileGroup: Codable, Identifiable, Equatable {
     public var note: String
     /// 0.3: the record of the file whose picture is the group's cover (nil = its symbol).
     public var cover: UUID?
+    /// 0.3.1: a due date for the whole group; it shows under Due soon until every tick box of its note is ticked.
+    public var due: Date?
 
     public init(id: UUID = UUID(), name: String, colour: String = "violet", symbol: String = "square.stack.3d.up",
                 files: [UUID] = [], changed: Date = Date(), removed: Bool = false,
-                parent: UUID? = nil, archived: Bool = false, note: String = "", cover: UUID? = nil) {
+                parent: UUID? = nil, archived: Bool = false, note: String = "", cover: UUID? = nil, due: Date? = nil) {
         self.id = id; self.name = name; self.colour = colour; self.symbol = symbol
         self.files = files; self.changed = changed; self.removed = removed
-        self.parent = parent; self.archived = archived; self.note = note; self.cover = cover
+        self.parent = parent; self.archived = archived; self.note = note; self.cover = cover; self.due = due
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +111,7 @@ public struct FileGroup: Codable, Identifiable, Equatable {
         archived = (try? c.decode(Bool.self, forKey: .archived)) ?? false
         note = (try? c.decode(String.self, forKey: .note)) ?? ""
         cover = try? c.decode(UUID.self, forKey: .cover)
+        due = try? c.decode(Date.self, forKey: .due)
     }
 }
 

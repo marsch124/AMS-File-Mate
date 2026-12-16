@@ -1,6 +1,6 @@
 # AMS File Mate — specification
 
-Version 0.3 (3), 16 December 2026. Mac only.
+Version 0.3.1 (4), 16 December 2026. Mac only.
 
 ## What it is
 
@@ -320,7 +320,9 @@ bottom line says how many were tagged. Listed on the Tags page with Remove.
 one). Top-level groups on the start page; a tile says "+ N groups inside"; a group page shows its smaller groups and a
 trail of names. Removing a group lifts its smaller groups one level up. Make a group (⌥⌘G) on a folder makes a group
 named after the folder (" 2" when the name is taken) with the files directly in it (not those in its folders). Drag to sort (List view, no
-filter): the order is kept in the group. Note with tick boxes shown above the files; a click on a box ticks it and
+filter; since 0.3.1 by the grip ≡ at the front of each row — a plain row drag only draws a selection box on the Mac —
+dropped between rows with the list's own insertion line; the grip carries the app's own drag type
+`com.schabbauer.amsfilemate.sort`, so files or text dragged from Finder or other apps are never taken for a sort): the order is kept in the group. Note with tick boxes shown above the files; a click on a box ticks it and
 saves. Cover: any picture file of the group; the tile shows it instead of the symbol. Archive: hidden from the start
 page and lists; Groups page › Show archived (⌥⌘A) lists them with "Bring back". Share and more: Combine PDFs (asks
 where; one new PDF, pages in group order; refuses while some PDFs are only in iCloud and starts their download), Zip
@@ -353,6 +355,20 @@ never becomes the default app for anything).
 
 **Shortcuts** (App Intents): Tag files (files + tag), Add files to group (files + group name; makes the group if new),
 Files with tag (tag → files). Only files inside iCloud Drive; others give a plain error.
+
+## Added in 0.3.1
+
+**Group due date**: `due` on a group (format stays 2; tolerant reading; joined between Macs like the other group
+fields). Set in the group editor (Due date, same picker as a file's). `dueGroups` = live, not archived, with a due
+date, and either no tick boxes in the note or at least one open box; soonest first. Start page › Due soon lists them
+(within 14 days or past) above the files: picture, name in the group's colour, "Group", "1 of 3 done", the due mark; a
+click opens the group, right-click › Edit group…. The group page's line under the name starts "Due 19 Dec · 1 of 3
+done." (or "Overdue (…)"). Reminder `due-group-<id>` at 09:00 on the day with the tick count; a click opens the group;
+planned again when a box is ticked, after the editor saves, and when a group is archived, brought back or removed;
+an archived group's reminder click does not open it.
+
+**Rename many**: two new names only clash when they land in the same folder (`Renamer.clash` with the files'
+folders).
 
 ## Tools
 

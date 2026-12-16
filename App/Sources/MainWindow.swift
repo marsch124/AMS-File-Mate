@@ -16,6 +16,8 @@ struct GroupEdit: Identifiable {
     var parent: UUID?
     var note = ""
     var cover: UUID?
+    /// 0.3.1: the group's due date.
+    var due: Date?
 
     init(groupID: UUID? = nil, name: String = "", colour: String = "violet", symbol: String = "square.stack.3d.up",
          addPaths: [String] = [], parent: UUID? = nil) {
@@ -25,7 +27,7 @@ struct GroupEdit: Identifiable {
     /// The editor for a group as it is.
     init(_ g: FileGroup) {
         self.init(groupID: g.id, name: g.name, colour: g.colour, symbol: g.symbol, parent: g.parent)
-        note = g.note; cover = g.cover
+        note = g.note; cover = g.cover; due = g.due
     }
 }
 
@@ -270,6 +272,36 @@ extension PageHeading where Trailing == EmptyView {
     }
 }
 
+/// 0.3.1: a group under Due soon: its picture and name, "2 of 5 done", and its due day. A click opens the group.
+struct DueGroupRow: View {
+    @EnvironmentObject var model: AppModel
+    let group: FileGroup
+
+    var body: some View {
+        let colour = Palette.colour(named: group.colour)
+        VStack(spacing: 0) {
+            Divider()
+            Button { model.search = ""; model.page = .group(group.id) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: group.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(colour).frame(width: 26)
+                    Text(group.name).fontWeight(.medium).foregroundStyle(colour).lineLimit(1)
+                    Text("Group").font(.caption).foregroundStyle(.secondary)
+                    if let done = Checklist.summary(group.note) {
+                        Label(done, systemImage: "checkmark.square").font(.caption).foregroundStyle(Palette.notes)
+                    }
+                    Spacer(minLength: 4)
+                    if let due = group.due { DueMark(due: due) }
+                }
+                .padding(.vertical, 5).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Open the group")
+            .contextMenu { Button("Edit group…") { model.groupEdit = GroupEdit(group) } }
+            .accessibilityIdentifier("dueGroup-\(group.name)")
+        }
+    }
+}
+
 struct GroupTile: View {
     @EnvironmentObject var model: AppModel
     let group: FileGroup
@@ -307,7 +339,7 @@ struct GroupTile: View {
             Button("Edit group…") { model.groupEdit = GroupEdit(group) }
             Button(group.archived ? "Bring back from the archive" : "Archive this group") {
                 model.keepUndo(model.startUndo(group.archived ? "Bring back" : "Archive"))
-                model.library.setArchived(!group.archived, group: group.id); model.save(); model.tick += 1
+                model.library.setArchived(!group.archived, group: group.id); model.save(); model.tick += 1; Reminders.shared.planAll(model)
             }
         }
         .accessibilityIdentifier("group-\(group.name)")
@@ -340,6 +372,36 @@ struct TagTile: View {
 }
 
 /// One file in a list: icon, name, its tags, marks for a note and links, its groups, and where it is.
+/// 0.3.1: the grip at the front of a row in a group. Drag it up or down to put the file in another place.
+/// The text it carries is marked, so a drag from elsewhere (Finder, other apps) is never taken for a sort.
+/// What a grip carries: the file's path, in the app's own drag type, so a drag from Finder or another app
+/// (files, plain text) never counts as a sort.
+struct SortItem: Codable, Transferable {
+    let path: String
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .fileMateSort)
+    }
+}
+
+extension UTType {
+    static let fileMateSort = UTType(exportedAs: "com.schabbauer.amsfilemate.sort")
+}
+
+struct SortGrip: View {
+    let path: String
+
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            .frame(width: 14, height: 18).contentShape(Rectangle())
+            .draggable(SortItem(path: path)) {
+                Label((path as NSString).lastPathComponent, systemImage: "line.3.horizontal").padding(4)
+            }
+            .help("Drag up or down to put this file in another place")
+            .accessibilityLabel("Drag to sort")
+    }
+}
+
 struct FileRow: View {
     @EnvironmentObject var model: AppModel
     let entry: Entry
@@ -508,10 +570,16 @@ struct StartPage: View {
                     PageHeading(title: "Pinned", symbol: "pin.fill", colour: Palette.pinned, subtitle: "Your favourite files. Right-click one to unpin it.")
                     fileRows(pinned.map(\.path))
                 }
-                let due = model.library.dueFiles.filter { $0.due! < Date().addingTimeInterval(14 * 86400) }
-                if !due.isEmpty {
-                    PageHeading(title: "Due soon", symbol: "calendar.badge.clock", colour: Palette.due, subtitle: "Files with a due date in the next two weeks, or past it.")
+                let soon = Date().addingTimeInterval(14 * 86400)
+                let due = model.library.dueFiles.filter { $0.due! < soon }
+                let dueGroups = model.library.dueGroups.filter { $0.due! < soon }
+                if !due.isEmpty || !dueGroups.isEmpty {
+                    PageHeading(title: "Due soon", symbol: "calendar.badge.clock", colour: Palette.due,
+                                subtitle: "Files and groups with a due date in the next two weeks, or past it. A group leaves once every tick box is ticked.")
                         .padding(.top, pinned.isEmpty ? 0 : 6)
+                    VStack(spacing: 0) {
+                        ForEach(dueGroups) { DueGroupRow(group: $0) }
+                    }
                     fileRows(due.map(\.path))
                 }
                 PageHeading(title: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups,
@@ -522,7 +590,7 @@ struct StartPage: View {
                     Button { model.groupEdit = GroupEdit() } label: { KeyLabel(title: "New group", symbol: "plus", key: "⌘N") }
                         .buttonStyle(.borderedProminent).tint(Palette.groups).accessibilityIdentifier("newGroup")
                 }
-                .padding(.top, pinned.isEmpty && due.isEmpty ? 0 : 6)
+                .padding(.top, pinned.isEmpty && due.isEmpty && dueGroups.isEmpty ? 0 : 6)
                 // The top groups; typing finds among all of them, the ones inside others too.
                 let groups = groupFilter.trimmingCharacters(in: .whitespaces).isEmpty ? model.library.children(of: nil)
                                                                                      : filteredGroups(model.library.activeGroups, groupFilter)
@@ -840,14 +908,19 @@ struct FileListPage: View {
                             }
                         }
                     } else if let id = groupID, model.filter.isEmpty {
-                        // In a group, the files can be dragged into their own order.
-                        ForEach(list) { entry in FileRow(entry: entry, showPlace: true).tag(entry.path) }
-                            .onMove { from, to in
-                                let moving = from.map { list[$0].path }
-                                model.keepUndo(model.startUndo("Sort"))
-                                model.library.moveFiles(in: id, paths: moving, before: to < list.count ? list[to].path : nil)
-                                model.save(); model.tick += 1
+                        // In a group, the files can be put in their own order: drag the grip at the front of a row
+                        // onto another row (0.3.1 — a plain row drag only draws a selection box on the Mac).
+                        ForEach(list) { entry in
+                            HStack(spacing: 4) {
+                                SortGrip(path: entry.path)
+                                FileRow(entry: entry, showPlace: true)
                             }
+                            .tag(entry.path)
+                        }
+                        // The list's own drop between rows: the line shows where the file will go.
+                        .dropDestination(for: SortItem.self) { items, index in
+                            sortDrop(items, at: index, list: list.map(\.path), group: id)
+                        }
                     } else {
                         ForEach(list) { entry in FileRow(entry: entry, showPlace: kind != .folder).tag(entry.path) }
                     }
@@ -929,7 +1002,7 @@ struct FileListPage: View {
         case .group(let id):
             if let g = model.library.liveGroups.first(where: { $0.id == id }) {
                 PageHeading(title: g.name, symbol: g.symbol, colour: Palette.colour(named: g.colour),
-                            subtitle: (g.archived ? "Archived. " : "") + countWords(count, all) + ". Drag files here from Finder to add them; drag a row to sort.") {
+                            subtitle: (g.archived ? "Archived. " : "") + dueWords(g) + countWords(count, all) + ".") {
                     Button { model.page = g.parent.map { Page.group($0) } ?? .groups } label: {
                         KeyLabel(title: g.parent.flatMap { p in model.library.liveGroups.first { $0.id == p }?.name } ?? "All groups", symbol: "chevron.left", key: "⌘[")
                     }
@@ -948,7 +1021,7 @@ struct FileListPage: View {
                         Button { model.groupEdit = GroupEdit(parent: id) } label: { Label("New group inside", systemImage: "plus") }
                         Button {
                             model.keepUndo(model.startUndo(g.archived ? "Bring back" : "Archive"))
-                            model.library.setArchived(!g.archived, group: id); model.save(); model.tick += 1
+                            model.library.setArchived(!g.archived, group: id); model.save(); model.tick += 1; Reminders.shared.planAll(model)
                             model.say(g.archived ? "Brought back from the archive" : "Archived. Find it on the Groups page, under Archived groups.", undo: true)
                         } label: { Label(g.archived ? "Bring back from the archive" : "Archive this group", systemImage: "archivebox") }
                     } label: { Label("Share and more", systemImage: "square.and.arrow.up") }
@@ -1008,6 +1081,7 @@ struct FileListPage: View {
                             ChecklistView(note: g.note, colour: Palette.notes) { line in
                                 model.library.setGroupNote(Checklist.toggled(g.note, line: line), group: id)
                                 model.save(); model.tick += 1
+                                if g.due != nil { Reminders.shared.planAll(model) }
                             }
                         }
                         Spacer(minLength: 0)
@@ -1019,6 +1093,14 @@ struct FileListPage: View {
                 }
             }
         }
+    }
+
+    /// "Due 23 Dec · 2 of 5 done. " for a group with a due date.
+    private func dueWords(_ g: FileGroup) -> String {
+        guard let due = g.due else { return "" }
+        let day = due < Calendar.current.startOfDay(for: Date()) ? "Overdue (" + due.formatted(.dateTime.day().month(.abbreviated)) + ")"
+                                                                  : "Due " + due.formatted(.dateTime.day().month(.abbreviated))
+        return day + (Checklist.summary(g.note).map { " · " + $0 } ?? "") + ". "
     }
 
     private func countWords(_ n: Int, _ all: Int) -> String {
@@ -1041,11 +1123,22 @@ struct FileListPage: View {
         .accessibilityIdentifier("crumbs")
     }
 
+    /// A grip was dropped between rows: the dragged file goes to that place.
+    private func sortDrop(_ items: [SortItem], at index: Int, list: [String], group id: UUID) {
+        let moving = items.map(\.path).filter { list.contains($0) }
+        guard !moving.isEmpty else { return }
+        let before = list[index...].first { !moving.contains($0) }
+        model.keepUndo(model.startUndo("Sort"))
+        model.library.moveFiles(in: id, paths: moving, before: before)
+        model.save(); model.tick += 1
+    }
+
     @ViewBuilder
     private func actionBar(_ chosen: [String]) -> some View {
         if chosen.isEmpty {
-            Text("Select a file for its buttons. ⌘-click or ⇧-click selects several, ⌘A all. Space shows it big; double-click opens it.")
-                .font(.caption).foregroundStyle(.secondary).frame(height: 24)
+            Text("Select a file for its buttons. ⌘-click or ⇧-click selects several, ⌘A all. Space shows it big; double-click opens it."
+                 + (groupID != nil ? " Drag files here from Finder to add them; drag a row by its grip ≡ to sort." : ""))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(minHeight: 24)
         } else {
             Flow(spacing: 6) {
                 Button { model.detailsPaths = chosen } label: {
@@ -1247,6 +1340,16 @@ struct GroupEditor: View {
                     Text("↩ new line · ⌘↩ saves · esc cancels. A line that starts with ☐ is a tick box.").font(.caption).foregroundStyle(.secondary)
                 }
             }
+            HStack(alignment: .top, spacing: 8) {
+                ColourSquare(symbol: "calendar.badge.clock", colour: Palette.due, size: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Due date").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.due)
+                    DueRow(due: $edit.due)
+                    if edit.due != nil {
+                        Text("Shows on the start page under Due soon until every tick box is ticked.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
             if !edit.addPaths.isEmpty {
                 Text(edit.addPaths.count == 1 ? "The selected file goes into this group." : "The \(edit.addPaths.count) selected files go into this group.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -1269,7 +1372,7 @@ struct GroupEditor: View {
                         Button("Remove group", role: .destructive) {
                             if let id = edit.groupID {
                                 model.keepUndo(model.startUndo("Remove group"))
-                                model.library.removeGroup(id: id); model.library.liftChildren(of: id); model.save()
+                                model.library.removeGroup(id: id); model.library.liftChildren(of: id); model.save(); Reminders.shared.planAll(model)
                                 model.say("Group removed. Its files stay where they are.", undo: true)
                             }
                             if case .group = model.page { model.page = .groups }
@@ -1297,13 +1400,16 @@ struct GroupEditor: View {
         model.keepUndo(model.startUndo(edit.groupID == nil ? "New group" : "Edit group"))
         if let id = edit.groupID {
             model.library.updateGroup(id: id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: edit.cover)
+            model.library.setGroupDue(edit.due, group: id)
         } else {
             let group = model.library.addGroup(name: name, colour: edit.colour, symbol: edit.symbol)
             model.library.updateGroup(id: group.id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: nil)
+            model.library.setGroupDue(edit.due, group: group.id)
             for p in edit.addPaths { model.library.setMember(path: p, of: group.id, member: true); model.remember(p) }
         }
         model.save()
         model.tick += 1
+        Reminders.shared.planAll(model)
         model.groupEdit = nil
     }
 }

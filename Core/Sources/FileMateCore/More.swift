@@ -169,6 +169,21 @@ extension Library {
         files.filter { !$0.removed && $0.due != nil }.sorted { $0.due! < $1.due! }
     }
 
+    /// 0.3.1: groups with a due date that still have work in them, soonest first: not archived,
+    /// and not every tick box of the note ticked (a note without tick boxes counts as not done).
+    public var dueGroups: [FileGroup] {
+        activeGroups.filter { g in
+            guard g.due != nil else { return false }
+            let boxes = Checklist.items(in: g.note)
+            return boxes.isEmpty || boxes.contains { !$0.done }
+        }.sorted { $0.due! < $1.due! }
+    }
+
+    public mutating func setGroupDue(_ date: Date?, group id: UUID, now: Date = Date()) {
+        guard let g = groups.firstIndex(where: { $0.id == id && !$0.removed }), groups[g].due != date else { return }
+        groups[g].due = date; groups[g].changed = now
+    }
+
     public mutating func setPinned(_ on: Bool, path: String, now: Date = Date()) {
         let i = ensureRecord(forPath: path, now: now)
         guard (files[i].pinned != nil) != on else { return }
@@ -396,12 +411,22 @@ public enum Renamer {
     }
 
     /// For each name the new one, and a problem when two would end the same or a name is not allowed.
-    public static func plan(_ step: Step, names: [String], folders: [Bool] = []) -> (names: [String], problem: String?) {
+    /// `parents` are the folders the files are in: two files only clash when they end up in the same folder
+    /// (0.3.1 — a search list may hold "Invoice.pdf" from two folders).
+    public static func plan(_ step: Step, names: [String], folders: [Bool] = [], parents: [String] = []) -> (names: [String], problem: String?) {
         let out = names.enumerated().map { i, n in apply(step, to: n, index: i + 1, isFolder: folders.indices.contains(i) ? folders[i] : false) }
         for n in out { if let p = Rules.nameProblem(n) { return (out, "\(n.isEmpty ? "A name" : n): \(p)") } }
+        return (out, clash(out, parents: parents))
+    }
+
+    /// "Two files would both be called …" when two new names land in the same folder, else nil.
+    public static func clash(_ names: [String], parents: [String] = []) -> String? {
         var seen = Set<String>()
-        for n in out where !seen.insert(n.lowercased()).inserted { return (out, "Two files would both be called \"\(n)\".") }
-        return (out, nil)
+        for (i, n) in names.enumerated() {
+            let folder = parents.indices.contains(i) ? parents[i].lowercased() : ""
+            if !seen.insert(folder + "/" + n.lowercased()).inserted { return "Two files in the same folder would both be called \"\(n)\"." }
+        }
+        return nil
     }
 }
 

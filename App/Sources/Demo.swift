@@ -112,6 +112,7 @@ enum Demo {
                         note: "Close up for winter.\n☑ Drain the water\n☐ Call the roofer\n☐ Pay the roof invoice",
                         cover: lib.record(forPath: "Summer house/Garden plan.jpg").map(\.id) ?? lib.files.first?.id)
         for p in ["Recipes/Sourdough.txt"] { lib.setMember(path: p, of: home.id, member: true) }
+        lib.setGroupDue(Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: t)), group: house.id)
         let trip = lib.addGroup(name: "Ferry trip 2025", colour: "sky", symbol: "ferry")
         lib.setMember(path: "Travel/Ferry tickets.pdf", of: trip.id, member: true)
         lib.setArchived(true, group: trip.id)

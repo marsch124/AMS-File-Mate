@@ -102,6 +102,30 @@ final class MoreTests: XCTestCase {
         XCTAssertNotNil(Renamer.plan(.replace("a", with: ""), names: ["a.pdf", "aa.pdf"]).problem, "a name may not be empty")
         XCTAssertNil(Renamer.plan(.number(base: "X"), names: ["a.pdf", "b.jpg"]).problem)
         XCTAssertNotNil(Renamer.plan(.addBefore(""), names: ["a.pdf", "A.pdf"]).problem, "two the same")
+        // 0.3.1: the same new name in two different folders is fine; in one folder it is not.
+        XCTAssertNil(Renamer.plan(.dateInFront(day), names: ["Invoice.pdf", "Invoice.pdf"], parents: ["Car", "House"]).problem)
+        XCTAssertNotNil(Renamer.plan(.dateInFront(day), names: ["Invoice.pdf", "invoice.pdf"], parents: ["Car", "car"]).problem)
+    }
+
+    func testGroupDueDate() throws {
+        // An old file without "due" still reads; a due date survives saving and the newer Mac wins.
+        let old = try JSONDecoder().decode(FileGroup.self, from: Data(#"{"name":"Roof"}"#.utf8))
+        XCTAssertNil(old.due)
+        var lib = Library()
+        let g = lib.addGroup(name: "Roof", colour: "red", symbol: "house", now: t0)
+        let day = t0.addingTimeInterval(3 * 86400)
+        lib.setGroupDue(day, group: g.id, now: t0.addingTimeInterval(1))
+        lib.setGroupNote("☑ Call roofer\n☐ Pay invoice", group: g.id, now: t0.addingTimeInterval(2))
+        let back = try JSONDecoder().decode(Library.self, from: JSONEncoder().encode(lib))
+        XCTAssertEqual(back.groups.first?.due, day)
+        XCTAssertEqual(lib.dueGroups.map(\.id), [g.id], "open tick box: shows under Due soon")
+        lib.setGroupNote("☑ Call roofer\n☑ Pay invoice", group: g.id, now: t0.addingTimeInterval(3))
+        XCTAssertTrue(lib.dueGroups.isEmpty, "every box ticked: done")
+        var other = back
+        other.setGroupDue(nil, group: g.id, now: t0.addingTimeInterval(9))
+        lib.merge(other)
+        XCTAssertNil(lib.groups.first?.due, "the newer change wins")
+        XCTAssertEqual(Library.currentFormat, 2)
     }
 
     func testTagRenameAndSuggestions() {

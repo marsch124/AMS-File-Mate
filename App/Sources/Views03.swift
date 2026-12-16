@@ -327,11 +327,12 @@ struct BatchRenameSheet: View {
     private var plan: (names: [String], problem: String?) {
         if way == .date {
             let names = paths.map { Renamer.apply(.dateInFront(fileDate ? model.madeDate($0) : Date()), to: ($0 as NSString).lastPathComponent, isFolder: model.entry($0).isFolder) }
-            var seen = Set<String>()
-            for n in names where !seen.insert(n.lowercased()).inserted { return (names, "Two files would both be called \"\(n)\".") }
-            return (names, nil)
+            return (names, Renamer.clash(names, parents: parents))
         }
-        return Renamer.plan(step, names: paths.map { ($0 as NSString).lastPathComponent }, folders: paths.map { model.entry($0).isFolder })
+        return Renamer.plan(step, names: paths.map { ($0 as NSString).lastPathComponent }, folders: paths.map { model.entry($0).isFolder }, parents: parents)
+    }
+
+    private var parents: [String] { paths.map { Rules.parent(of: $0) }
     }
 
     var body: some View {

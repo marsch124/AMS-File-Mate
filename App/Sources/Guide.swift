@@ -51,7 +51,7 @@ enum GuideData {
     static let parts: [GuidePart] = [
         GuidePart(title: "The start page", symbol: "square.grid.2x2.fill", colour: Palette.start, picture: "guide-start", lines: [
             GuideLine(1, "Pinned: your favourite files on top. Pin one with ⌘P or a right-click."),
-            GuideLine(2, "Due soon: files with a due date in the next two weeks, or past it."),
+            GuideLine(2, "Due soon: files and groups with a due date in the next two weeks, or past it. A group leaves once every tick box is ticked."),
             GuideLine(3, "Groups: your own lists of files from any folders. \"+ 1 group inside\" means it holds smaller groups."),
             GuideLine(4, "Kept searches: a search you kept as a tile. One click searches again."),
             GuideLine(5, "Tags: Apple's own tags in their Finder colour, with how many files carry each."),
@@ -59,7 +59,7 @@ enum GuideData {
             GuideLine(7, "Inbox: new files in Downloads; the number says how many wait."),
             GuideLine("The line at the bottom says what was just done. After a change it has an Undo button (⌘Z)."),
             GuideLine("Recent files are further down. The side list opens each page; ⌘1 to ⌘7 do the same."),
-        ], marks: [(1, 0.325, 0.146), (2, 0.34, 0.282), (3, 0.555, 0.47), (4, 0.375, 0.586), (5, 0.30, 0.743), (6, 0.47, 0.078), (7, 0.135, 0.36)]),
+        ], marks: [(1, 0.325, 0.146), (2, 0.34, 0.282), (3, 0.555, 0.535), (4, 0.375, 0.653), (5, 0.30, 0.81), (6, 0.47, 0.078), (7, 0.135, 0.36)]),
         GuidePart(title: "Folders", symbol: "folder.fill", colour: Palette.folders, picture: "guide-folders", lines: [
             GuideLine(1, "All of iCloud Drive, folder by folder. The line of names takes you back up."),
             GuideLine(2, "Each row: a small picture, its tags, marks for a note, links, a pin or a due date, and its groups."),
@@ -98,12 +98,13 @@ enum GuideData {
             GuideLine(1, "A group can sit inside another group. The line of names leads back."),
             GuideLine(2, "The group's note, with tick boxes. Click a box to tick it."),
             GuideLine(3, "Share and more: one PDF of all PDFs, a zip, an email, archive."),
-            GuideLine(4, "Drag a row up or down to put the files in your own order."),
+            GuideLine(4, "Drag a row by its grip ≡ up or down; a line shows where it lands."),
             GuideLine(5, "A due date: the Mac reminds you at 9 that morning."),
             GuideLine(6, "The pin: this file is on the start page."),
-            GuideLine("Edit group (⌥⌘E): name, colour, picture, a cover picture, the group it sits in, and the note."),
+            GuideLine("Edit group (⌥⌘E): name, colour, picture, a cover picture, the group it sits in, the note and a due date."),
+            GuideLine("A group with a due date: the Mac reminds you at 9 that morning, with how many boxes are ticked."),
             GuideLine("Archive puts a finished group away; Show archived (⌥⌘A) on the Groups page brings it back."),
-        ], marks: [(1, 0.37, 0.248), (2, 0.45, 0.33), (3, 0.842, 0.155), (4, 0.19, 0.59), (5, 0.535, 0.64), (6, 0.618, 0.738)]),
+        ], marks: [(1, 0.37, 0.225), (2, 0.45, 0.30), (3, 0.842, 0.135), (4, 0.19, 0.572), (5, 0.555, 0.62), (6, 0.63, 0.718)]),
         GuidePart(title: "Details and the Finder panel", symbol: "keyboard.fill", colour: Palette.links, picture: "guide-details", lines: [
             GuideLine("Select files in Finder and press ⌃⌥G, right-click them and choose File Mate…, or drop them on the Dock icon."),
             GuideLine(1, "Suggested: tags that files in the same folder carry. One click puts one on."),
@@ -136,6 +137,7 @@ enum GuideData {
                     .overlay(Capsule().strokeBorder(Palette.tags, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))),
                   "A dashed border: a suggestion. One click puts it on."),
         GuideSign(HStack(spacing: 3) { Image(systemName: "checkmark.square"); Image(systemName: "square") }, "Tick boxes in a note: done and still to do."),
+        GuideSign(Image(systemName: "line.3.horizontal").foregroundStyle(.secondary), "The grip at the front of a row in a group: drag it to sort."),
         GuideSign(Image(systemName: "arrow.uturn.left").foregroundStyle(Palette.links), "Linked from: another file links to this one."),
         GuideSign(Image(systemName: "archivebox").foregroundStyle(.secondary), "An archived group: put away, not removed."),
         GuideSign(Text("3").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 5).background(Capsule().fill(Palette.inbox)),
@@ -153,6 +155,20 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.3.1", date: "16 December 2026", sections: [
+            (heading: "New", items: [
+                "A due date for a whole group: Edit group › Due date. The group shows on the start page under Due soon, with \"1 of 3 done\" from its note's tick boxes, and leaves once every box is ticked.",
+                "The Mac reminds you at 9:00 on the group's due day; a click opens the group.",
+                "A group's page says its due day and how many boxes are ticked, under its name.",
+            ]),
+            (heading: "Changed", items: [
+                "Sorting the files of a group: each row has a grip ≡ at its front. Drag it up or down; a line shows where the file will land.",
+            ]),
+            (heading: "Fixed", items: [
+                "Dragging a row in a group did not sort it in 0.3; it only drew a selection box. The grip does it now.",
+                "Rename many refused two files with the same new name even when they were in different folders (for example in a search). Now only the same folder counts.",
+            ]),
+        ]),
         Release(version: "0.3", date: "16 December 2026", sections: [
             (heading: "New: finding files", items: [
                 "Filter bar above every list: by kind (PDF, picture, text, …), by date (today, this week, this month, this year), and by tag.",

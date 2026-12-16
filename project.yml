@@ -29,6 +29,11 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: None
             LSItemContentTypes: [public.item, public.folder]
+        # 0.3.1: the app's own drag type for sorting a group (never matches a drag from Finder).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.schabbauer.amsfilemate.sort
+            UTTypeDescription: AMS File Mate sort
+            UTTypeConformsTo: [public.data]
         NSDocumentsFolderUsageDescription: AMS File Mate shows the files of your iCloud Drive, which can include Documents.
         NSDesktopFolderUsageDescription: AMS File Mate shows the files of your iCloud Drive, which can include the Desktop.
         NSFileProviderDomainUsageDescription: AMS File Mate shows the files of your iCloud Drive and keeps its groups, notes and links there.
@@ -49,8 +54,8 @@ targets:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.3"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.3.1"
+        CURRENT_PROJECT_VERSION: "4"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
