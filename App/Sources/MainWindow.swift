@@ -75,6 +75,7 @@ struct MainView: View {
             RuleSheet(folder: request.path)
         }
         .sheet(isPresented: $model.savingSearch) { SaveSearchSheet() }
+        .modifier(Tags05Sheets())
         .sheet(isPresented: $model.jumping) { JumpBox() }
         .sheet(isPresented: $model.removedOpen) { RemovedSheet() }
         .sheet(item: Binding(get: { model.tagInsideFolder.map { RenameRequest(path: $0) } }, set: { if $0 == nil { model.tagInsideFolder = nil } })) { request in
@@ -412,7 +413,7 @@ struct TagTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu { Button("Name and colour…") { model.tagEdit = tag.name } }
+        .contextMenu { Button("Name and colour…") { model.tagEdit = tag.name }; Tags05TagMenu(tag: tag.name) }
         .accessibilityIdentifier("tag-\(tag.name)")
     }
 }
@@ -513,6 +514,7 @@ struct FileMenu: View {
                 let fav = model.isFavourite(paths[0])
                 Button(fav ? "Remove from favourite folders" : "Add to favourite folders") { model.setFavourite(!fav, paths[0]) }
                 Button("Tag everything inside…") { model.tagInsideFolder = paths[0] }
+                Button("Take a tag off everything inside…") { Tags05State.shared.sheet = .untag(paths[0]) }
                 Button("Make a group of everything inside") { model.makeGroup(fromFolder: paths[0], deep: true) }
             }
             if paths.count == 1, let r = model.library.record(forPath: paths[0]), r.due != nil {
@@ -532,6 +534,8 @@ struct FileMenu: View {
                 }
                 Divider()
                 Button("New tag…") { model.detailsPaths = paths }
+                Divider()
+                Tags05FileMenu(paths: paths)
             }
             Menu("Groups") {
                 ForEach(model.library.activeGroups) { g in
@@ -750,9 +754,7 @@ struct TagsPage: View {
                 } else if tags.isEmpty {
                     Text("No tag has that name.").foregroundStyle(.secondary).font(.callout)
                 }
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                    ForEach(tags, id: \.name) { TagTile(tag: $0) }
-                }
+                Tags05TagList(tags: tags, filter: filter)
                 PageHeading(title: "Automatic tags", symbol: "wand.and.stars", colour: Palette.rules,
                             subtitle: "New files in these folders get the tag by themselves. Make one on a folder's page: Automatic tag.")
                     .padding(.top, 8)
@@ -773,6 +775,7 @@ struct TagsPage: View {
                     .accessibilityIdentifier("rule-\(rule.tag)")
                 }
                 TagSetsPart()
+                Tags05NameRulesPart()
                 UnusedTagsPart()
             }
             .padding(12)

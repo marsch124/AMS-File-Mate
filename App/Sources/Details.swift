@@ -88,6 +88,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
         // The latest used, for the one-click chips.
         Recents.shared.used(tags: added, groups: Array(groups.subtracting(initialGroups)),
                             links: links.filter { l in !initialLinks.contains { $0.kind == l.kind && $0.target == l.target } }.reversed())
+        Tags05.logDetails(model, paths: paths, added: added, removed: removed)
         model.save()
         model.tick += 1
         Reminders.shared.planAll(model)
@@ -363,6 +364,7 @@ struct DetailsView: View {
                     }
                 }
             }
+            Tags05DetailsChips(tags: $draft.tags)
             let recent = recents.tags
             if !recent.isEmpty {
                 lastUsed(recent, modifiers: [.command, .option], keyWords: "⌥⌘",

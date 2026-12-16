@@ -420,6 +420,7 @@ struct TagEditSheet: View {
     let tag: String
     @State private var name = ""
     @State private var colour = TagColour.none
+    @State private var nest05 = ""
     @State private var problem: String?
     @FocusState private var focused: Bool
 
@@ -452,6 +453,7 @@ struct TagEditSheet: View {
                     Text(colour.word).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Tags05NestRow(tag: tag, parent: $nest05)
             Group {
                 if let joins {
                     Text("There is already a tag called \(joins). Save joins the two: the \(count) files get \(joins).")
@@ -463,12 +465,12 @@ struct TagEditSheet: View {
             Text("Finder's side list may still show the old name until you remove it there.").font(.caption).foregroundStyle(.secondary)
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
             SheetButtons(colour: Palette.tags, saveWords: joins == nil ? "Save" : "Join", cancel: { model.tagEdit = nil }) {
-                if let why = model.renameTag(tag, to: name, colour: colour) { problem = why } else { model.tagEdit = nil }
+                if let why = Tags05.saveEdit(model, tag: tag, name: name, colour: colour, parent: nest05) { problem = why } else { model.tagEdit = nil }
             }
         }
         .padding(14)
         .frame(width: 420)
-        .onAppear { name = tag; colour = model.tagColours[tag] ?? .none; focused = true }
+        .onAppear { name = tag; colour = model.tagColours[tag] ?? .none; nest05 = model.library.parentTag(of: tag) ?? ""; focused = true }
         .accessibilityIdentifier("tagEdit")
     }
 }
