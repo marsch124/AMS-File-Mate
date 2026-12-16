@@ -134,6 +134,7 @@ extension AppModel {
 
     /// Files that arrived in a rule's folder since the rule was made get its tag. Runs when the app comes to the front.
     func runRules() {
+        runNameRules05()
         guard !library.liveRules.isEmpty, !store.readOnly, !rulesRunning else { return }
         // Each rule looks only at files added since its last look, so a tag taken off by hand does not come back.
         let checkedKey = isDemo ? "demoRuleChecked" : "ruleChecked"
