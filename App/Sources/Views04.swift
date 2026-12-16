@@ -218,7 +218,8 @@ struct JumpBox: View {
             ("Start", "square.grid.2x2.fill", Palette.start, .start), ("Folders", "folder.fill", Palette.folders, .folders),
             ("Tags", "tag.fill", Palette.tags, .tags), ("Groups", "square.stack.3d.up.fill", Palette.groups, .groups),
             ("Recent", "clock.fill", Palette.recent, .recent), ("Inbox", "tray.and.arrow.down.fill", Palette.inbox, .inbox),
-            ("Calendar", "calendar", Palette.calendar, .calendar), ("Settings", "gearshape.fill", Palette.settings, .settings)]
+            ("Calendar", "calendar", Palette.calendar, .calendar), ("Settings", "gearshape.fill", Palette.settings, .settings),
+            ("History", "clock.arrow.circlepath", Palette.history, .history), ("People", "person.2.fill", Palette.people, .people)]
         for (name, symbol, colour, page) in pages {
             out.append(Hit(id: "p" + name, name: name, kind: "Page", symbol: symbol, colour: colour) { model.page = page })
         }
@@ -708,7 +709,12 @@ struct FavouriteFoldersBar: View {
                     let on = model.folderPath == f
                     Button { model.folderPath = f } label: {
                         HStack(spacing: 3) {
-                            Image(systemName: "folder.fill")
+                            // 0.5: a folder's own symbol, in its own colour.
+                            if let look = model.library.look(ofFolder: f), !on {
+                                Image(systemName: look.symbol).foregroundStyle(Palette.colour(named: look.colour))
+                            } else {
+                                Image(systemName: model.library.look(ofFolder: f)?.symbol ?? "folder.fill")
+                            }
                             Text((f as NSString).lastPathComponent).lineLimit(1)
                         }
                         .font(.callout)

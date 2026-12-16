@@ -5,6 +5,8 @@ import FileMateCore
 /// The pages of the main window.
 enum Page: Hashable {
     case start, folders, tags, tag(String), groups, group(UUID), recent, inbox, calendar, settings
+    /// 0.5: History (what the app did to files), People (linked from Contacts) and one person's files.
+    case history, people, person(String)
 }
 
 /// One file or folder as a row shows it.
@@ -498,6 +500,7 @@ final class AppModel: ObservableObject {
             library.setMember(path: path, of: group, member: member)
             remember(path)
         }
+        logMember05(paths, of: group, member: member)
         save()
     }
 

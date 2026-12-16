@@ -140,6 +140,7 @@ extension AppModel {
                             if t.colour != .none || self.tagColours[t.name] == nil { self.tagColours[t.name] = t.colour }
                         }
                     }
+                    self.log(.tagged, "Tagged \(tag) (everything in \(place))", written.map(\.rel))
                     self.keepUndo(step); self.save()
                 }
                 Recents.shared.used(tags: [tag])
@@ -218,6 +219,7 @@ extension AppModel {
             if let g = set.group { library.setMember(path: p, of: g, member: true) }
             library.touch(path: p); remember(p)
         }
+        log(.tagged, "Tag set \(set.name): " + set.tags.joined(separator: ", "), paths)
         save(); tick += 1
     }
 
