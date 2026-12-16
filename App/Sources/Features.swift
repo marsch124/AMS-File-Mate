@@ -484,6 +484,7 @@ extension AppModel {
         }
         inbox = out.sorted { $0.added > $1.added }
         applyPutAwayRules05()
+        refreshWidgets05()
     }
 
     /// Leaves files in Downloads and takes them off the Inbox.

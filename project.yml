@@ -14,6 +14,12 @@ targets:
     sources:
       - App/Sources
       - App/Resources
+      - App/Shared
+    # 0.5: the shared group folder the desktop widgets read (team-prefixed: macOS allows it without a profile).
+    entitlements:
+      path: App/Config/AMSFileMate.entitlements
+      properties:
+        com.apple.security.application-groups: [D24ENP83QQ.amsfilemate]
     info:
       path: App/Config/Info.plist
       properties:
@@ -72,6 +78,40 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
       - package: FileMateCore
+      # 0.5: the desktop widgets, embedded in Contents/PlugIns.
+      - target: AMSFileMateWidgets
+        embed: true
+  # 0.5 — pick 18: desktop widgets "Due soon" and "Inbox". Sandboxed, as widget extensions must be; reads the app's snapshot.
+  AMSFileMateWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - App/Widgets
+      - App/Shared
+    entitlements:
+      path: App/Config/AMSFileMateWidgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups: [D24ENP83QQ.amsfilemate]
+    info:
+      path: App/Config/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: AMS File Mate
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_NAME: AMSFileMateWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.Widgets
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.5"
+        CURRENT_PROJECT_VERSION: "9"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: Apple Development
+        DEVELOPMENT_TEAM: D24ENP83QQ
+        ENABLE_HARDENED_RUNTIME: NO
 schemes:
   AMS File Mate:
     build:
