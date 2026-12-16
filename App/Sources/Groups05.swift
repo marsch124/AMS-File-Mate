@@ -123,7 +123,7 @@ struct GroupTemplateMenu05: View {
         } label: { Label("Start from a template", systemImage: "rectangle.stack") }
         .fixedSize()
         .help("Fills in colour, picture, tick boxes, due date and reminder from a template")
-        .accessibilityIdentifier("groupTemplateMenu")
+        .screenID("groupTemplateMenu")
     }
 
     private func apply(_ t: GroupTemplate) {

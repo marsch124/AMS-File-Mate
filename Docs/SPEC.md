@@ -413,6 +413,108 @@ folders).
 - Tests: `swift test --package-path Core` (rules, joining two Macs, storage, tags on a real temporary file; since 0.2
   `PicksTests`: latest 5, a tag's stable colour, what Rename selects, filtering by typing).
 
+## Added in 0.5 (every detail) — his 19 picks of 16 Dec 2026 (13 "group adds up invoice amounts" not picked)
+
+**Data (Core `More05.swift`, tests `More05Tests.swift`).** library.json **format 4**: new arrays `groupTemplates`,
+`nameRules`, `tagNests`, `putAwayRules`, `folderLooks`, `saves`; `remindDaysBefore` on files and groups; link kind
+`person`. A 0.4 app reads format 4 as "newer" and saves nothing. All new arrays join between Macs record by record (newest
+`changed` wins) and are part of Undo (`restore`). Renaming/joining a tag carries name rules and tag nests along; a moved
+folder carries its look and put-away rules; a removed folder loses its look. Forgetting a tag removes its name rules.
+
+**1 Group templates.** `GroupTemplate` (name, colour, symbol, note, dueMonth/dueDay, repeats, remindDaysBefore).
+Starters (fixed ids, removable like note templates): Tax year (green, building.columns, 4 tick boxes, 2 May, yearly,
+14 days early) and Trip (blue, airplane, 4 boxes, no date). `nextDue` = next time that day of year comes, today counts,
+31st → month end. New group editor › "Start from a template" (`groupTemplateMenu`) fills the editor; a taken name gets
+the year ("Tax year 2027"). Settings › Group templates (`groupTemplatesPart`), editor `groupTemplateSheet` (Cancel/Save
+⌘↩, Remove). Group menus: "Make a template from this group" (boxes unticked, due day kept as month/day).
+
+**2 Checklist bar.** `ChecklistBar05` (3 pt, group colour, bottom of every group tile; `checklistBar-<name>`), value
+`Checklist.progress`; none without tick boxes; hover "N of M ticked". The tile's file count is fixed-size (was pushed out).
+
+**3 Early reminder.** Choices 0/1/3/7/14/30 days (`EarlyReminder`). Picker `earlyReminder` only with a due date, in
+Details › Due and the group editor. `Reminders.planDue05` plans 9:00 notifications: day id unchanged
+(`due-<id>` / `due-group-<id>`), early id `<id>-early`, words "Due in 7 days: X" / "Due tomorrow: X". Only future moments.
+
+**4 Join groups.** "Join into…" (arrow.triangle.merge) in tile right-click and Share and more → confirm sheet
+`joinGroupsSheet` (Cancel/Join) → `Library.joinGroups`: files appended without doubles, note appended, due date (with
+repeat and early reminder) taken only if the target has none, cover if none, child groups re-parented, source removed.
+One Undo, history line, page goes to the joined group.
+
+**5 Calendar app.** Settings switch `calendarSwitch` (per Mac `calendarOn05`, off at first). On: EventKit full access,
+own calendar "AMS File Mate" (id in `calendarID05`), all-day events = `Library.calendarItems()` (due files + due groups not
+done), title "Due: name", URL `amsfilemate://due/<key>` (key `file:<uuid>` / `group:<uuid>`), map key→event in
+`calendarMap05`, also found by URL so a second Mac makes no doubles. Runs on a background queue after every save, at start
+and hourly; skipped when unchanged. Only events in its own calendar are ever touched. Off: asks to remove the calendar.
+Denied: words + Open System Settings (Privacy › Calendars). Demo never touches EventKit. Clicking an event opens the
+file's Details or the group.
+
+**6 Name rules.** `NameRule` (word, tag, since). Word anywhere in the name without the ending, any capitals and accents.
+Tags page part "Tags by file name" (textformat.abc, olive = automatic) + Settings; sheet `nameRuleSheet` with "Also tag the
+files that have it now" (background job `tagJob05`, one Undo). `runNameRules05` runs first in `runRules`: a background walk
+of iCloud Drive (≤ 50,000 names, at most once per 10 min), only files added since the rule / the last check (per Mac
+`nameRuleChecked`), writes tags on the main thread, history `.tagged`.
+
+**7 Take a tag off a folder.** Folder right-click "Take a tag off everything inside…" → `untagFolderSheet`: tags found
+inside with counts, pick one → `tagJob05` with `TagWork.removing` (one run at a time via `tagging`, tags re-read before each
+write, one Undo, history `.untagged`).
+
+**8 Tags inside tags.** `TagNest` (tag, parent); `parentTag`, `setParentTag` refuses cycles ("A tag cannot go inside
+itself, or inside a tag that is inside it."). Tags page `tagTree` with chevrons `tagFold-<tag>` (open state per Mac
+`tags05Open`); a plain grid when nothing is nested or a filter is typed. Tag right-click "Put inside another tag…" /
+"Take out of the tag it is inside"; tag editor "Inside" picker. Finder tags stay flat. Export shows "inside X".
+
+**9 Copy/paste tags.** File right-click › Tags › Copy tags ⌥⌘C / Paste tags ⌥⌘V, and chips in Details. Copy = union of the
+selected files' tags, kept in memory and put on the pasteboard as text. Paste = `TagWork.pasting` (adds only), one Undo,
+history `.tagged`. In Details, paste goes into the shown tags; Save writes. Keys work while the menu or Details is open.
+
+**10 Put-away rules.** `PutAwayRule` (word, folder). Longest matching word wins. On every Inbox read
+(`applyPutAwayRules05`) new matching items are put away with the normal put-away (never overwrite; a clash stays), only
+files that arrived after max(rule changed, first seen on this Mac `putAwayRuleSeen`); one notice with Undo, history
+`.putAway`. Missing folder: red "folder not found", files stay. Inbox heading "Put-away rules (n)" → `putAwayRulesSheet`,
+editor `putAwayRuleSheet`; same list in Settings; Inbox row right-click "Make a rule from this file…". Off in demo.
+
+**11 Any folder as an Inbox.** Settings "Also an Inbox" (per Mac `inboxExtraFolders`), Add folder (NSOpenPanel) / Remove;
+refuses folders inside iCloud Drive, the home folder, Downloads, Desktop, doubles. Items carry the folder's name as place.
+
+**12 Name this paper.** Inbox row right-click (one file) → `namePaperSheet`: date (default made date), from whom (earlier
+words per Mac `scanFromWords`), what; live preview `ScanName.make` ("yyyy-MM-dd From What.ext", / and : become -);
+Cancel/Save renames in place (`renameInboxFile05`, works outside iCloud Drive too) with Undo and history; row stays.
+
+**14 People.** Details › Links › "+ Person" (`addPerson`): asks Contacts access, searchable list (`personSearch`), stores
+`FileLink(kind: .person, target: card id, title: name)`; Open shows the card (`addressbook://id`). Start › People chips
+(`peopleStart`), page `.people` (`peoplePage`) and `.person(id)` (`personPage`, Open in Contacts). Go to (⌘K) lists People.
+
+**15 Export.** Settings "Save everything as a readable page…" (`exportEverything`): save dialog, default
+"AMS File Mate everything yyyy-MM-dd.html", `Export.html` (groups with facts/note/files, tags with files, notes and
+links), all text escaped; shown in Finder afterwards.
+
+**16 Follow Finder.** Bar on top of the Finder panel (`followFinder`, scope symbol, purple; per Mac). While on, the panel
+stays open, Finder's selection is read about once a second only while Finder is in front and the panel shows files; new
+files load. Unsaved changes: "Finder has other files selected. Save or Cancel first." (`followFinderWait`); Save keeps the
+panel open and loads the new selection. Plain Cancel closes. Text typed in a half-filled New link form does not count.
+
+**17 History.** `HistoryLog` in Application Support/AMS File Mate/history.json (this Mac only), 90 days, at most 3,000
+steps, steps with no file dropped. Logged: rename, move, remove, Details save (tags on/off, groups, note/links), group
+membership, tag sets, tag/untag everything inside, name rules, paste, put away (by hand and by rule), join groups.
+Page ⌘9 (`historyPage`, raspberry): day headings Today / Yesterday / weekday date; time, kind symbol, words, up to 3 file
+names (click = Details, grey = gone) + "and N more"; empty words (`historyEmpty`).
+
+**18 Widgets.** Extension `com.schabbauer.AMSFileMate.Widgets` (sandboxed, app group `D24ENP83QQ.amsfilemate`). The app
+writes `~/Library/Group Containers/D24ENP83QQ.amsfilemate/widgets.json` (due items for 3 weeks, ≤ 12; Inbox count) only
+when changed, never in demo, then reloads widgets. Due soon (small 3 rows, medium 4 + kind symbol, "+N more", "Overdue"
+bold, Today/Tomorrow/date; empty "Nothing due in the next two weeks"; tap → Start). Inbox (small; count; "Nothing new to
+put away"; tap → Inbox). Timelines refresh each midnight for 7 days. Before the first write: "Open AMS File Mate once".
+
+**19 Folder look.** Folder right-click "Colour and symbol…" → `folderLookSheet` (32 colours, SymbolPicker, Cancel/Save,
+Plain folder). Shown in folder rows, grid and favourite-folder chips.
+
+**20 Other Macs.** Before each save `stampThisMac05`: per-Mac UUID (UserDefaults) + computer name
+(SCDynamicStoreCopyComputerName) → `Library.saves`. Settings "Your other Macs" (`otherMacs`): "<name> last saved today at
+14:20" / yesterday / date, or "No other Mac has saved yet." (`otherMacsNone`).
+
+**Screen checks.** `view.screenID(id)` + `Pictures.expect(id, in:)` in the picture run print SCREEN OK / MISSING for
+every new screen (20 checks).
+
 ## Added in 0.4.3
 
 - Weekly tidy reminder repeats by itself (see Inbox); its words name the counts as "when AMS File Mate last looked".

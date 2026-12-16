@@ -92,19 +92,26 @@ enum GuideData {
             GuideLine(5, "Files from the last 30 days, newest first."),
             GuideLine("Desktop beside a file: it is on the Desktop, the second Inbox (Settings › Inbox)."),
             GuideLine("Settings › Screenshots: new screenshots get the date in their name and the tag Screenshot."),
+            GuideLine(7, "Put-away rules: a word in a new file's name sends it to a folder by itself. ⌘Z takes it back."),
+            GuideLine("Right-click a new file › Name this paper…: date, from whom and what make its name (2026-12-16 Telekom Invoice.pdf)."),
+            GuideLine("Settings › Also an Inbox: any folder, such as your scanner's, shows here too, marked with its name."),
             GuideLine("Once a week the Mac reminds you to tidy, with the count, even when the app is closed. Settings sets the day and time, or switches it off."),
-        ], marks: [(1, 0.19, 0.229), (2, 0.66, 0.229), (3, 0.92, 0.165), (4, 0.125, 0.395), (5, 0.19, 0.30), (6, 0.76, 0.39)]),
+        ], marks: [(1, 0.19, 0.229), (2, 0.66, 0.229), (3, 0.74, 0.165), (4, 0.125, 0.395), (5, 0.19, 0.30), (6, 0.76, 0.39), (7, 0.92, 0.165)]),
         GuidePart(title: "Tags", symbol: "tag.fill", colour: Palette.tags, picture: "guide-tag", lines: [
             GuideLine(1, "Tags that look the same (Kitchen and kitchen): Join puts them together as one; Not the same leaves them."),
             GuideLine(2, "Click a tag to see every file in iCloud Drive that carries it."),
             GuideLine(3, "Tag sets: several tags and a group at once. In Details one click puts the whole set on."),
-            GuideLine(4, "Tags no file uses: names left in automatic tags, searches or sets. Remove takes them away."),
+            GuideLine(4, "The arrow folds a tag open: tags you put inside it (right-click › Put inside another tag…). Finder keeps them flat."),
+            GuideLine("Tags no file uses: names left in automatic tags, searches or sets. Remove takes them away."),
+            GuideLine("Tags by file name: a word in a new file's name (Rechnung) gives it a tag (Invoice) by itself."),
+            GuideLine("Right-click a folder › Take a tag off everything inside: one tag off all its files. ⌘Z takes it back."),
+            GuideLine("Copy tags (⌥⌘C) and Paste tags (⌥⌘V) in Details or a file's right-click: pasting only adds."),
             GuideLine("The tags are the same as in Finder and in the Files app on the iPhone."),
             GuideLine("Name and colour (⌥⌘E): rename a tag on all its files, give it a Finder colour, or merge it into another."),
             GuideLine("Automatic tags are listed on the Tags page: a folder and the tag its new files get."),
             GuideLine("A tag without a colour in Finder gets a colour by its name, with a hollow mark."),
             GuideLine("A cloud with \"In iCloud\": only in iCloud. Download (⌃⌘D) fetches it to this Mac."),
-        ], marks: [(1, 0.43, 0.247), (2, 0.393, 0.39), (3, 0.31, 0.672), (4, 0.37, 0.79)]),
+        ], marks: [(1, 0.43, 0.247), (2, 0.30, 0.39), (3, 0.25, 0.963), (4, 0.21, 0.388)]),
         GuidePart(title: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups, picture: "guide-group", lines: [
             GuideLine(1, "A group can sit inside another group. The line of names leads back."),
             GuideLine(2, "The group's note, with tick boxes. Click a box to tick it."),
@@ -118,6 +125,10 @@ enum GuideData {
             GuideLine("A group with a due date: the Mac reminds you at 9 that morning, with how many boxes are ticked."),
             GuideLine("Every month or every year: when every box is ticked, or you press Done, the date moves on and the boxes start again."),
             GuideLine("Archive puts a finished group away; Show archived (⌥⌘A) on the Groups page brings it back."),
+            GuideLine("A thin bar under a group's tile: how much of its tick list is ticked."),
+            GuideLine("New group › Start from a template: a ready tick list and due date, such as Tax year. Settings › Group templates keeps them."),
+            GuideLine("Remind me: on the day only, or also 1 day to 1 month before."),
+            GuideLine("Right-click a group › Join into…: all its files and its note go into another group."),
         ], marks: [(1, 0.37, 0.24), (2, 0.45, 0.33), (3, 0.755, 0.14), (4, 0.19, 0.63), (5, 0.522, 0.63), (6, 0.608, 0.72), (7, 0.27, 0.224)]),
         GuidePart(title: "Details and the Finder panel", symbol: "keyboard.fill", colour: Palette.links, picture: "guide-details", lines: [
             GuideLine("Select files in Finder and press ⌃⌥G, right-click them and choose File Mate…, or drop them on the Dock icon."),
@@ -132,16 +143,32 @@ enum GuideData {
             GuideLine(6, "Nothing changes until Save (⌘↩). Cancel (Esc) leaves all as it was."),
             GuideLine("Further down: PARAGON task (⇧⌘P) and Copy link (⇧⌘C). The note also shows in Finder's Get Info."),
             GuideLine("A link from Safari: + Link, then Safari page (⌥⌘S). A mail from Mail Companion: copy its link, then A mail."),
-        ], marks: [(1, 0.41, 0.193), (2, 0.885, 0.554), (3, 0.30, 0.657), (4, 0.42, 0.853), (5, 0.40, 0.432), (6, 0.93, 0.927)]),
+            GuideLine(7, "Follow Finder: the panel stays open and shows each file you click in Finder."),
+            GuideLine(8, "Copy tags and Paste tags: the same tags on other files in two clicks."),
+            GuideLine(9, "+ Person: link the file to someone in Contacts."),
+        ], marks: [(1, 0.31, 0.227), (2, 0.885, 0.606), (3, 0.30, 0.706), (4, 0.24, 0.895), (5, 0.36, 0.487), (6, 0.93, 0.939),
+                   (7, 0.30, 0.062), (8, 0.63, 0.256), (9, 0.44, 0.546)]),
         GuidePart(title: "Calendar", symbol: "calendar", colour: Palette.calendar, picture: "guide-calendar", lines: [
             GuideLine(1, "Every due file and group on its day; today is marked. Click one to open it."),
             GuideLine(2, "The repeat mark: it comes back every month or every year; later times show paler."),
             GuideLine(3, "Back (⌘[), Today (⌘T) and Next (⌘]) turn the months."),
             GuideLine("The small tick at the end of an item marks it done: a repeating one moves on, a single one loses its date."),
+            GuideLine("Settings › Calendar app: due files and groups also show in the Mac's Calendar app, in its own calendar AMS File Mate."),
+            GuideLine("Desktop widgets Due soon and Inbox: right-click the desktop › Edit Widgets…, search AMS File Mate."),
         ], marks: [(1, 0.82, 0.61), (2, 0.29, 0.75), (3, 0.84, 0.17)]),
         GuidePart(title: "Go to (⌘K)", symbol: "arrow.right.circle.fill", colour: Palette.jump, picture: "guide-jump", lines: [
             GuideLine("⌘K, or Go to beside the search, opens a box: type part of a name."),
             GuideLine("Groups, tags, folders and pages show as you type. ↑ ↓ choose, ↩ goes, esc closes."),
+        ]),
+        GuidePart(title: "History", symbol: "clock.arrow.circlepath", colour: Palette.history, picture: "guide-history", lines: [
+            GuideLine("History (⌘9): what the app did to your files, day by day, newest first."),
+            GuideLine("Each line: the time, what was done, and the files. Click a file to see its details."),
+            GuideLine("Kept on this Mac for 90 days. A grey name: the file is no longer there."),
+        ]),
+        GuidePart(title: "People", symbol: "person.2.fill", colour: Palette.people, picture: "guide-people", lines: [
+            GuideLine("In Details, + Person links a file to someone from Contacts."),
+            GuideLine("Start › People: everyone with linked files. Click one to see all their files."),
+            GuideLine("Open in Contacts shows the person's card."),
         ]),
     ]
 
@@ -170,7 +197,7 @@ enum GuideData {
                   "A tag set: one click puts all its tags (and its group) on."),
         GuideSign(Image(systemName: "star.fill").foregroundStyle(Palette.favourite), "A favourite folder, kept at the top of the Folders page."),
         GuideSign(Text("Desktop").font(.caption).foregroundStyle(Palette.inbox).padding(.horizontal, 5).background(Capsule().fill(Palette.inbox.opacity(0.12))),
-                  "In the Inbox: where the new file is (Downloads or Desktop)."),
+                  "In the Inbox: where the new file is (Downloads, Desktop, or a folder you added)."),
         GuideSign(Image(systemName: "equal.circle.fill").foregroundStyle(Palette.lookAlike), "Tags that look the same: join them into one, or leave them."),
         GuideSign(Image(systemName: "arrow.uturn.backward.circle.fill").foregroundStyle(Palette.putBack), "Put back: a file removed in the app goes back from the Trash."),
         GuideSign(Text("+ To pay").font(.caption).foregroundStyle(Palette.tags).padding(.horizontal, 5).padding(.vertical, 1)
@@ -184,6 +211,17 @@ enum GuideData {
                   "The number beside Inbox: new files in Downloads (and on the Desktop, when switched on)."),
         GuideSign(Image(systemName: "line.3.horizontal.decrease.circle.fill").foregroundStyle(Palette.filter), "The filter: the list shows only what fits."),
         GuideSign(Image(systemName: "wand.and.stars").foregroundStyle(Palette.rules), "An automatic tag: new files in a folder get a tag by themselves."),
+        GuideSign(Image(systemName: "textformat.abc").foregroundStyle(Palette.rules), "Tags by file name: a word in a new file's name gives a tag by itself."),
+        GuideSign(Image(systemName: "chevron.down").foregroundStyle(Palette.tags), "On the Tags page: fold or unfold the tags inside a tag."),
+        GuideSign(Capsule().fill(Palette.groups).frame(width: 30, height: 3), "A thin bar under a group's tile: how much of its tick list is ticked."),
+        GuideSign(Image(systemName: "rectangle.stack").foregroundStyle(Palette.groups), "A group template: a new group with a ready tick list and due date."),
+        GuideSign(Image(systemName: "arrow.triangle.merge"), "Join: two tags or two groups become one."),
+        GuideSign(Image(systemName: "person.crop.circle").foregroundStyle(Palette.people), "A person from Contacts the file is linked to."),
+        GuideSign(Image(systemName: "scope").foregroundStyle(Palette.follow), "Follow Finder: filled, the panel shows each file you click in Finder."),
+        GuideSign(Image(systemName: "star.square.fill").foregroundStyle(Palette.colour(named: "red")), "A folder in its own colour and symbol (right-click › Colour and symbol…)."),
+        GuideSign(Label("folder not found", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Palette.remove),
+                  "On a put-away rule: its folder is gone; files stay in the Inbox."),
+        GuideSign(Image(systemName: "clock.arrow.circlepath").foregroundStyle(Palette.history), "History: what was done to files, day by day."),
         GuideSign(Text("Undo").font(.caption), "The Undo button at the bottom (⌘Z): takes the last change back."),
         GuideSign(Text("⌘E").font(.caption).foregroundStyle(.secondary), "Grey letters in a button: its key on the keyboard."),
         GuideSign(Text("Open").font(.caption).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2)
@@ -197,7 +235,40 @@ enum GuideData {
 
     static let releases: [Release] = [
         Release(version: "0.5", date: "16 December 2026", sections: [
-            ("New", ["(filled in at the end)"]),
+            (heading: "New: groups and due dates", items: [
+                "Group templates: New group › Start from a template fills in a ready tick list, colour, picture, due date and repeat. Two come with the app: Tax year (due 2 May, every year, reminder 2 weeks before) and Trip. Make your own in Settings › Group templates, or right-click a group › Make a template from this group.",
+                "A thin bar under every group tile (Start and Groups page) shows how much of its tick list is ticked, in the group's colour; hover says \"2 of 5 ticked\". No tick boxes, no bar.",
+                "Remind me earlier: beside a due date (Details and Edit group) choose On the day only, or 1 day, 3 days, 1 week, 2 weeks or 1 month before too. The early reminder says \"Due in 7 days: …\" at 9 in the morning.",
+                "Join two groups: right-click a group (or Share and more) › Join into… puts all its files and its note into the other group, moves the groups inside it along, keeps a due date, and removes the empty one. It asks first; ⌘Z takes it back.",
+                "Due files and groups in the Mac's Calendar app: Settings › Calendar app (off at first). Switched on, the app asks once, makes its own calendar \"AMS File Mate\" and keeps all-day items \"Due: …\" up to date. It never touches your other calendars. Switched off, it offers to remove that calendar.",
+            ]),
+            (heading: "New: tags", items: [
+                "Tags by file name: a word in a new file's name gives it a tag by itself, such as Rechnung → Invoice (Tags page or Settings › New word rule). It can also tag the files that have the word now.",
+                "Take a tag off a whole folder: right-click a folder › Take a tag off everything inside… shows the tags found inside with how many files; one click takes one off. ⌘Z takes it back.",
+                "Tags inside tags: right-click a tag › Put inside another tag… (or Inside in Name and colour). The Tags page folds them with an arrow. In Finder they stay as they are.",
+                "Copy tags (⌥⌘C) and Paste tags (⌥⌘V) in a file's right-click › Tags and in Details: pasting only adds, onto one or many files.",
+            ]),
+            (heading: "New: Inbox", items: [
+                "Put-away rules (Inbox › Put-away rules, or Settings): a word in a new file's name sends it to a folder by itself. Only files that arrive after the rule; nothing is overwritten; one line at the bottom with Undo. A rule whose folder is gone says \"folder not found\" and leaves the files.",
+                "Also an Inbox (Settings): add any folder, such as your scanner's. Its new files show in the Inbox, marked with the folder's name.",
+                "Name this paper (right-click a new file in the Inbox): date, from whom and what make the name, such as 2026-12-16 Telekom Invoice.pdf. Earlier \"from\" words are offered.",
+            ]),
+            (heading: "New: links, notes, safekeeping", items: [
+                "Link a file to a person from Contacts: Details › + Person. Start › People lists everyone with linked files; click one for all their files and Open in Contacts.",
+                "Save everything as a readable page (Settings): one web page with every group, tag, note and link, to keep safe or print.",
+            ]),
+            (heading: "New: faster and calmer", items: [
+                "Follow Finder: a button on top of the Finder panel. On, the panel stays open and shows each file you click in Finder. With unsaved changes it waits and says \"Save or Cancel first\".",
+                "History (⌘9): what the app did to files (tagged, moved, renamed, removed, put away, groups, notes), day by day, kept on this Mac for 90 days. Click a file name to see it.",
+                "Desktop widgets: Due soon (small and medium) and Inbox (small). Right-click the desktop › Edit Widgets…, search AMS File Mate. A click opens the app on that page.",
+                "Folders can get their own colour and symbol: right-click a folder › Colour and symbol… (Plain folder takes it off). They show on the Folders page and among favourite folders.",
+                "Settings › Your other Macs: when each of your other Macs last saved, such as \"MacBook Air last saved today at 14:20\".",
+            ]),
+            (heading: "Changed and fixed", items: [
+                "The number of files on a group tile always shows; on a tile with pictures and a due day it was pushed out of sight.",
+                "The groups-and-notes file now has format 4. An older AMS File Mate (0.4) on another Mac sees \"newer\" and saves nothing until it is updated: put 0.5 on every Mac.",
+                "Settings › How it works: History and People are new parts; Inbox, Tags, Groups, Details and Calendar have new lines and new pictures. Signs in this app has 10 new signs.",
+            ]),
         ]),
         Release(version: "0.4.3", date: "16 December 2026", sections: [
             (heading: "Fixed", items: [

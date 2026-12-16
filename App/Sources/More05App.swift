@@ -166,10 +166,10 @@ extension Pictures {
         let model = AppModel.shared
         model.search = ""
         model.page = .history
-        await shot("check-history", main)
+        await shot("guide-history", main)
         Pictures.expect("historyPage", in: main)
         model.page = .people
-        await shot("check-people", main)
+        await shot("guide-people", main)
         Pictures.expect("peoplePage", in: main)
         model.page = .person("demo-anna")
         await shot("check-person", main)

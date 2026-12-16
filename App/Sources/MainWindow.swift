@@ -377,7 +377,8 @@ struct GroupTile: View {
                 }
                 Spacer(minLength: 4)
                 if group.archived { Image(systemName: "archivebox").help("Archived") }
-                Text("\(paths.count)").font(.callout).monospacedDigit()
+                // 0.5: the count always shows (a tile with pictures and a due day pushed it out before).
+                Text("\(paths.count)").font(.callout).monospacedDigit().fixedSize().layoutPriority(1)
             }
             .foregroundStyle(colour)
             .padding(.horizontal, 10).padding(.vertical, 8)
