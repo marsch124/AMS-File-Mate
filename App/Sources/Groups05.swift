@@ -338,7 +338,7 @@ struct GroupMenu05: View {
     let group: FileGroup
 
     var body: some View {
-        let others = model.library.activeGroups.filter { $0.id != group.id }
+        let others = model.library.activeGroups.filter { g in g.id != group.id && !model.library.trail(of: g.id).contains { $0.id == group.id } }
         if !others.isEmpty {
             Menu {
                 ForEach(others) { o in
