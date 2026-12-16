@@ -21,7 +21,14 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleIconFile: AppIcon
-        NSAppleEventsUsageDescription: AMS File Mate asks Finder which files you have selected, so the small panel can show them.
+        NSAppleEventsUsageDescription: AMS File Mate asks Finder which files you have selected and puts your notes in Finder's comments; it asks Safari for the page that is open, to link to it.
+        NSDownloadsFolderUsageDescription: AMS File Mate shows the new files in Downloads (the Inbox), so you can put them away in iCloud Drive.
+        # 0.3: files dropped on the Dock icon open the small panel. Rank None: the app never becomes the opener of any file.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Any file
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [public.item, public.folder]
         NSDocumentsFolderUsageDescription: AMS File Mate shows the files of your iCloud Drive, which can include Documents.
         NSDesktopFolderUsageDescription: AMS File Mate shows the files of your iCloud Drive, which can include the Desktop.
         NSFileProviderDomainUsageDescription: AMS File Mate shows the files of your iCloud Drive and keeps its groups, notes and links there.
@@ -42,8 +49,8 @@ targets:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.2"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.3"
+        CURRENT_PROJECT_VERSION: "3"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ

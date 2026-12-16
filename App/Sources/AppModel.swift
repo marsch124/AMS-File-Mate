@@ -4,7 +4,7 @@ import FileMateCore
 
 /// The pages of the main window.
 enum Page: Hashable {
-    case start, folders, tags, tag(String), groups, group(UUID), recent, settings
+    case start, folders, tags, tag(String), groups, group(UUID), recent, inbox, settings
 }
 
 /// One file or folder as a row shows it.
@@ -15,6 +15,8 @@ struct Entry: Identifiable, Hashable {
     let exists: Bool
     /// False when the file is in iCloud but not on this Mac.
     let downloaded: Bool
+    /// When the file was last changed (for the date filter and the months view).
+    var modified: Date? = nil
     var name: String { (path as NSString).lastPathComponent }
 }
 
@@ -22,6 +24,8 @@ struct Entry: Identifiable, Hashable {
 struct Notice: Equatable {
     let text: String
     let isError: Bool
+    /// 0.3: the line has an Undo button.
+    var undo = false
     let id = UUID()
 }
 
@@ -59,8 +63,24 @@ final class AppModel: ObservableObject {
     @Published var renaming: String?
     @Published var removing: [String]?
     @Published var groupEdit: GroupEdit?
+    /// 0.3: the filter above the lists (kind, date, tags); emptied when another page opens.
+    @Published var filter = ListFilter()
+    /// 0.3: the last thing done that Undo (⌘Z) can take back.
+    @Published var undoStep: UndoStep?
+    /// True only during the work that made the undo step: its own saves keep the step; any later save
+    /// (a change without an undo step of its own, or one from another Mac) drops it, so Undo never wipes that change.
+    var undoArmed = false
+    /// Automatic tags are being looked at in the background.
+    var rulesRunning = false
+    /// 0.3: sheets — several files renamed at once, a tag renamed or recoloured, an automatic tag, a search kept as a tile.
+    @Published var renamingMany: [String]?
+    @Published var tagEdit: String?
+    @Published var ruleFolder: String?
+    @Published var savingSearch = false
+    /// 0.3: new files in Downloads (the Inbox page).
+    @Published var inbox: [InboxItem] = []
 
-    private var tagCache: [String: [FinderTag]] = [:]
+    var tagCache: [String: [FinderTag]] = [:]
     private var searchTask: Task<Void, Never>?
 
     init() {
@@ -87,6 +107,7 @@ final class AppModel: ObservableObject {
         if isDemo { Demo.fill(self) }
         heal()
         readAllTags()
+        readInbox()
     }
 
     // MARK: The app's own file
@@ -108,7 +129,8 @@ final class AppModel: ObservableObject {
     }
 
     /// Writes the library now. Says so when it cannot.
-    func save() {
+    func save(keepsUndo: Bool = false) {
+        if !undoArmed && !keepsUndo { undoStep = nil }
         bookmarks.flush()
         do {
             try store.save(&library)
@@ -127,17 +149,22 @@ final class AppModel: ObservableObject {
             loadLibrary()
         } else if store.changedOnDisk(), case .ok(let theirs) = store.load() {
             library.merge(theirs)
+            undoStep = nil   // the other Mac's changes must not be undone from here
         }
         rootMissing = !FileManager.default.fileExists(atPath: root.path)
         heal()
         tagCache = [:]
         tick += 1
+        readInbox()
+        runRules()
+        Reminders.shared.planAll(self)
     }
 
-    func say(_ text: String, error: Bool = false) {
-        let n = Notice(text: text, isError: error)
+    func say(_ text: String, error: Bool = false, undo: Bool = false) {
+        let n = Notice(text: text, isError: error, undo: undo && undoStep != nil)
         notice = n
-        let wait: UInt64 = error ? 8_000_000_000 : 3_000_000_000
+        // A line with Undo stays longer, so there is time to press it.
+        let wait: UInt64 = error ? 8_000_000_000 : (n.undo ? 8_000_000_000 : 3_000_000_000)
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: wait)
             if self?.notice == n { self?.notice = nil }
@@ -176,20 +203,20 @@ final class AppModel: ObservableObject {
 
     func entry(_ path: String) -> Entry {
         let u = url(path)
-        let keys: Set<URLResourceKey> = [.ubiquitousItemDownloadingStatusKey]
+        let keys: Set<URLResourceKey> = [.ubiquitousItemDownloadingStatusKey, .contentModificationDateKey]
         guard !path.isEmpty, FileManager.default.fileExists(atPath: u.path), let v = try? u.resourceValues(forKeys: keys) else {
             return Entry(path: path, isFolder: false, exists: false, downloaded: true)
         }
         let folder = isFolder(u)
         let status = v.ubiquitousItemDownloadingStatus
-        if isDemo { return Entry(path: path, isFolder: folder, exists: true, downloaded: !Demo.cloudOnly.contains(path)) }
-        return Entry(path: path, isFolder: folder, exists: true, downloaded: status == nil || status != .notDownloaded)
+        if isDemo { return Entry(path: path, isFolder: folder, exists: true, downloaded: !Demo.cloudOnly.contains(path), modified: v.contentModificationDate) }
+        return Entry(path: path, isFolder: folder, exists: true, downloaded: status == nil || status != .notDownloaded, modified: v.contentModificationDate)
     }
 
     /// What is in a folder: folders first, then files, by name. Hidden files and the app's own folder are left out.
     func contents(of folder: String) -> [Entry] {
         let u = url(folder)
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .ubiquitousItemDownloadingStatusKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey]
         let items = (try? FileManager.default.contentsOfDirectory(at: u, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
         var out: [Entry] = []
         for item in items {
@@ -199,7 +226,8 @@ final class AppModel: ObservableObject {
             let status = v?.ubiquitousItemDownloadingStatus
             let p = Rules.join(folder, name)
             out.append(Entry(path: p, isFolder: isFolder(item), exists: true,
-                             downloaded: isDemo ? !Demo.cloudOnly.contains(p) : (status == nil || status != .notDownloaded)))
+                             downloaded: isDemo ? !Demo.cloudOnly.contains(p) : (status == nil || status != .notDownloaded),
+                             modified: v?.contentModificationDate))
         }
         return out.sorted {
             if $0.isFolder != $1.isFolder { return $0.isFolder }
@@ -280,10 +308,10 @@ final class AppModel: ObservableObject {
 
     /// Sets the tags of one file and keeps the app's lists in step. Says false (and why) when it cannot.
     @discardableResult
-    func setTags(_ names: [String], on path: String) -> Bool {
+    func setTags(_ names: [String], on path: String, colourOverride: [String: TagColour] = [:]) -> Bool {
         let before = tags(of: path).map(\.name)
         do {
-            try FileTags.write(names, to: url(path), colours: tagColours)
+            try FileTags.write(names, to: url(path), colours: tagColours, override: colourOverride)
         } catch {
             say("Could not change the tags of \((path as NSString).lastPathComponent): \(error.localizedDescription)", error: true)
             return false
@@ -296,7 +324,7 @@ final class AppModel: ObservableObject {
         }
         for tag in after {
             if tagIndex[tag.name]?.contains(path) != true { tagIndex[tag.name, default: []].append(path) }
-            if tag.colour != .none || tagColours[tag.name] == nil { tagColours[tag.name] = tag.colour }
+            if tag.colour != .none || tagColours[tag.name] == nil || colourOverride[tag.name] != nil { tagColours[tag.name] = tag.colour }
         }
         return true
     }
@@ -320,7 +348,7 @@ final class AppModel: ObservableObject {
             library.touch(path: path)
             remember(path)
         }
-        save()
+        save(keepsUndo: true)
     }
 
     func reveal(_ paths: [String]) {
@@ -339,19 +367,23 @@ final class AppModel: ObservableObject {
         let fm = FileManager.default
         let sameButCase = target.lowercased() == path.lowercased()
         if fm.fileExists(atPath: url(target).path) && !sameButCase { return "There is already something called \"\(name)\" in this folder." }
+        let step = startUndo("Rename")
         do {
             try fm.moveItem(at: url(path), to: url(target))
         } catch {
             return "Could not rename: \(error.localizedDescription)"
         }
+        step.moves.append((now: url(target), back: url(path)))
         followMove(from: path, to: target)
-        say("Renamed to \(name)")
+        keepUndo(step)
+        say("Renamed to \(name)", undo: true)
         return nil
     }
 
     /// Moves files to another folder of iCloud Drive. Nothing is ever overwritten.
     func move(_ paths: [String], toFolder folder: String) {
         let fm = FileManager.default
+        let step = startUndo("Move")
         var moved = 0
         var problems: [String] = []
         for path in paths {
@@ -366,6 +398,7 @@ final class AppModel: ObservableObject {
             if fm.fileExists(atPath: url(target).path) { problems.append("\(name): the folder already has something with this name."); continue }
             do {
                 try fm.moveItem(at: url(path), to: url(target))
+                step.moves.append((now: url(target), back: url(path)))
                 followMove(from: path, to: target)
                 moved += 1
             } catch {
@@ -373,8 +406,9 @@ final class AppModel: ObservableObject {
             }
         }
         let place = folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent
+        if moved > 0 { keepUndo(step); Recents.shared.used(folders: [folder]) }
         if problems.isEmpty {
-            say(moved == 1 ? "Moved to \(place)" : "Moved \(moved) to \(place)")
+            say(moved == 1 ? "Moved to \(place)" : "Moved \(moved) to \(place)", undo: true)
         } else {
             say((moved > 0 ? "Moved \(moved). " : "") + "Not moved — " + problems.joined(separator: " "), error: true)
         }
@@ -396,6 +430,7 @@ final class AppModel: ObservableObject {
 
     /// Puts files in the Mac's Trash, where they can be taken back.
     func remove(_ paths: [String]) {
+        let step = startUndo("Remove")
         var done = 0
         var problems: [String] = []
         for path in paths {
@@ -404,7 +439,9 @@ final class AppModel: ObservableObject {
                 continue
             }
             do {
-                try FileManager.default.trashItem(at: url(path), resultingItemURL: nil)
+                var inTrash: NSURL?
+                try FileManager.default.trashItem(at: url(path), resultingItemURL: &inTrash)
+                if let inTrash { step.moves.append((now: inTrash as URL, back: url(path))) }
                 library.pathRemoved(path)
                 for (name, list) in tagIndex {
                     let kept = list.filter { $0 != path && !$0.hasPrefix(path + "/") }
@@ -416,10 +453,11 @@ final class AppModel: ObservableObject {
             }
         }
         tagCache = [:]
+        if done > 0 { keepUndo(step) }
         save()
         tick += 1
         if problems.isEmpty {
-            say(done == 1 ? "Removed. It is in the Mac's Trash." : "Removed \(done). They are in the Mac's Trash.")
+            say(done == 1 ? "Removed. It is in the Mac's Trash." : "Removed \(done). They are in the Mac's Trash.", undo: true)
         } else {
             say("Not removed — " + problems.joined(separator: " "), error: true)
         }
@@ -428,6 +466,7 @@ final class AppModel: ObservableObject {
     // MARK: Groups
 
     func setMember(_ paths: [String], of group: UUID, member: Bool) {
+        keepUndo(startUndo(member ? "Add to group" : "Take out of group"))
         for path in paths {
             library.setMember(path: path, of: group, member: member)
             remember(path)

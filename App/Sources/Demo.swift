@@ -31,10 +31,21 @@ enum Demo {
                 _ = data.withUnsafeBytes { setxattr(url.path, "com.apple.metadata:_kMDItemUserTags", $0.baseAddress, data.count, 0, 0) }
             }
         }
+        // Dates spread over three months, for the Months view and the date filter.
+        let now = Date()
+        for (i, file) in files.enumerated() {
+            let when = now.addingTimeInterval(-Double(i % 4) * 26 * 86400 - Double(i) * 3600)
+            try? fm.setAttributes([.modificationDate: when, .creationDate: when], ofItemAtPath: root.appendingPathComponent(file.path).path)
+        }
+        // A Downloads folder with new files, for the Inbox.
+        let downloads = base.appendingPathComponent("Downloads")
+        try? fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+        for name in ["Boat rental contract.pdf", "Garden centre receipt.jpg", "Kim's recipe.txt"] { write(downloads.appendingPathComponent(name)) }
+        UserDefaults.standard.removeObject(forKey: "demoInboxKept")
     }
 
     /// Files that act as "only in iCloud, not on this Mac" in the demo, so the pictures show the cloud mark.
-    static let cloudOnly: Set<String> = ["Summer house/Photos/Jetty.jpg", "Travel/Ferry tickets.pdf", "Car/Service book.pdf"]
+    static var cloudOnly: Set<String> = ["Summer house/Photos/Jetty.jpg", "Travel/Ferry tickets.pdf", "Car/Service book.pdf"]
 
     /// A real little file of its kind, so Quick Look draws a real picture of it: a photo, a one-page letter, a text.
     private static func write(_ url: URL) {
@@ -94,11 +105,25 @@ enum Demo {
         lib.setNote("Deductible as house repair. Ask Kim for the bank details.", links: [], forPath: "Summer house/Roof invoice 4417.pdf", now: t.addingTimeInterval(-400))
         lib.touch(path: "Car/Tyre receipt.jpg", now: t.addingTimeInterval(-300))
         lib.touch(path: "Taxes 2026/Income statement.pdf", now: t.addingTimeInterval(-200))
+        lib.setPinned(true, path: "Car/Insurance letter.pdf", now: t.addingTimeInterval(-500))
+        lib.setDue(Calendar.current.date(byAdding: .day, value: 5, to: t), path: "Summer house/Roof invoice 4417.pdf", now: t.addingTimeInterval(-450))
+        let home = lib.addGroup(name: "Home", colour: "emerald", symbol: "house.fill")
+        lib.updateGroup(id: house.id, name: "Summer house", colour: "violet", symbol: "house", parent: home.id,
+                        note: "Close up for winter.\n☑ Drain the water\n☐ Call the roofer\n☐ Pay the roof invoice",
+                        cover: lib.record(forPath: "Summer house/Garden plan.jpg").map(\.id) ?? lib.files.first?.id)
+        for p in ["Recipes/Sourdough.txt"] { lib.setMember(path: p, of: home.id, member: true) }
+        let trip = lib.addGroup(name: "Ferry trip 2025", colour: "sky", symbol: "ferry")
+        lib.setMember(path: "Travel/Ferry tickets.pdf", of: trip.id, member: true)
+        lib.setArchived(true, group: trip.id)
+        _ = lib.saveSearch(name: "Car papers", text: "car", filter: ListFilter(kind: .pdf))
+        _ = lib.addRule(folder: "Taxes 2026", tag: "Important", now: t.addingTimeInterval(-86400 * 3))
         lib.setNote("Service every two years. Next: spring 2028.", links: [
             FileLink(kind: .web, target: "https://example.com/boiler", title: "Maker's support page"),
             FileLink(kind: .file, target: "Summer house/Roof invoice 4417.pdf", title: "Roof invoice 4417.pdf"),
             FileLink(kind: .folder, target: "Summer house/Photos", title: "Photos"),
         ], forPath: "Summer house/Boiler manual.pdf", now: t.addingTimeInterval(-100))
+        lib.setNote("Covers the boiler too.", links: [FileLink(kind: .file, target: "Summer house/Boiler manual.pdf", title: "Boiler manual.pdf")],
+                    forPath: "Car/Insurance letter.pdf", now: t.addingTimeInterval(-50))
         model.library = lib
         model.save()
         // The latest used, for the chips in Details (the demo keeps its own, apart from the real ones).
@@ -122,24 +147,58 @@ enum Pictures {
                 @MainActor func shot(_ name: String, _ window: NSWindow?) async {
                     try? await Task.sleep(nanoseconds: 900_000_000)
                     guard let window else { print("no window for \(name)"); return }
-                    snap(window, to: folder.appendingPathComponent("\(name)-\(mode).png"))
+                    print("SHOT", name, window.frame); snap(window, to: folder.appendingPathComponent("\(name)-\(mode).png"))
                 }
                 let main = NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true } ?? NSApp.windows.first { !($0 is NSPanel) }
                 main?.setContentSize(NSSize(width: 920, height: 572))
                 NSApp.activate(ignoringOtherApps: true)
                 main?.makeKeyAndOrderFront(nil)
+                if let which = ProcessInfo.processInfo.environment["FM_PANEL"] {
+                    panel.show(.details(DetailsDraft(model: model, paths: [which == "1" ? "Summer house/Boiler manual.pdf" : which])))
+                    await shot("guide-details", panel.panelWindow)
+                    continue
+                }
                 model.search = ""
                 model.page = .start
                 await shot("guide-start", main)
                 model.folderPath = "Summer house"
                 model.page = .folders
                 await shot("guide-folders", main)
+                UserDefaults.standard.set("grid", forKey: "viewMode")
+                model.folderPath = "Car"
+                await shot("guide-grid", main)
+                UserDefaults.standard.set("months", forKey: "viewMode")
+                model.page = .recent
+                await shot("check-months", main)
+                UserDefaults.standard.set("list", forKey: "viewMode")
+                model.page = .folders
+                model.folderPath = "Car"
+                model.filter = ListFilter(kind: .pdf, tags: ["Insurance", "Important"])
+                await shot("check-filter", main)
+                model.filter = ListFilter()
+                model.page = .inbox
+                await shot("guide-inbox", main)
                 model.page = .tag("Manual")
                 await shot("guide-tag", main)
                 if let g = model.library.liveGroups.first(where: { $0.name == "Summer house" }) { model.page = .group(g.id) }
                 await shot("guide-group", main)
                 model.page = .tags
                 await shot("check-tags", main)
+                model.tagEdit = "Kitchen"
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("check-tag-edit", main?.attachedSheet)
+                model.tagEdit = nil
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                model.ruleFolder = "Summer house"
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("check-rule", main?.attachedSheet)
+                model.ruleFolder = nil
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                model.renamingMany = ["Car/Tyre receipt.jpg", "Car/Service book.pdf", "Car/Insurance letter.pdf"]
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                await shot("check-rename-many", main?.attachedSheet)
+                model.renamingMany = nil
+                try? await Task.sleep(nanoseconds: 500_000_000)
                 model.page = .groups
                 await shot("check-groups", main)
                 model.page = .recent
@@ -157,7 +216,7 @@ enum Pictures {
                     await shot("check-settings-\(tab.rawValue)", main)
                 }
                 model.page = .start
-                model.groupEdit = GroupEdit(name: "Travel", colour: "green", symbol: "airplane")
+                if let g = model.library.liveGroups.first(where: { $0.name == "Summer house" }) { model.groupEdit = GroupEdit(g) }
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 await shot("check-group-editor", main?.attachedSheet)
                 model.groupEdit = nil

@@ -73,6 +73,14 @@ enum Palette {
     static let search = colour(named: "sky")
     /// The Open button of a link: full green (his pick).
     static let open = colour(named: "green")
+    // 0.3
+    static let filter = colour(named: "plum")
+    static let view = colour(named: "denim")
+    static let inbox = colour(named: "cobalt")
+    static let rules = colour(named: "olive")
+    static let due = colour(named: "grape")
+    static let pinned = colour(named: "orchid")
+    static let paragon = colour(named: "lavender")
 
     /// The colour of a tag everywhere in the app: its Finder colour; a tag with no colour in Finder gets a
     /// colour of the palette picked by its name (always the same one for the same name). Never grey, never teal.

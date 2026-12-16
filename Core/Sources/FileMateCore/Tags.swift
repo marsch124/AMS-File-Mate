@@ -20,8 +20,9 @@ public enum FileTags {
     }
 
     /// Sets the tag names of a file. Each tag keeps the colour it had on the file; a tag that is new on the
-    /// file gets its colour from `colours` (what the app has seen for that name). Throws when the file cannot be changed.
-    public static func write(_ names: [String], to url: URL, colours: [String: TagColour] = [:]) throws {
+    /// file gets its colour from `colours` (what the app has seen for that name). `override` (0.3: a tag given a new colour)
+    /// wins over both. Throws when the file cannot be changed.
+    public static func write(_ names: [String], to url: URL, colours: [String: TagColour] = [:], override: [String: TagColour] = [:]) throws {
         var seen = Set<String>()
         let clean = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
@@ -30,7 +31,7 @@ public enum FileTags {
         // The Mac's own way first (it tells Finder, the search index and iCloud) …
         try (url as NSURL).setResourceValue(clean, forKey: .tagNamesKey)
         // … but that way forgets every colour, so the colours are put back.
-        let stored = clean.map { FinderTag(name: $0, colour: had[$0] ?? colours[$0] ?? .none).stored }
+        let stored = clean.map { FinderTag(name: $0, colour: override[$0] ?? had[$0] ?? colours[$0] ?? .none).stored }
         guard stored.contains(where: { $0.contains("\n") }),
               let data = try? PropertyListSerialization.data(fromPropertyList: stored, format: .binary, options: 0) else { return }
         _ = data.withUnsafeBytes { setxattr(url.path, key, $0.baseAddress, data.count, 0, 0) }

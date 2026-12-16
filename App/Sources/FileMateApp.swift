@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Carbon.HIToolbox
 import ServiceManagement
+import Quartz
 import FileMateCore
 
 @main
@@ -24,6 +25,22 @@ struct FileMateApp: App {
                 Button("New Group") { model.groupEdit = GroupEdit() }.keyboardShortcut("n", modifiers: .command)
                     .disabled(model.detailsPaths != nil || model.renaming != nil || model.groupEdit != nil)
             }
+            // ⌘Z: in a text box it undoes the typing; elsewhere the last thing done to files, tags and groups.
+            CommandGroup(replacing: .undoRedo) {
+                Button(model.undoStep.map { "Undo \($0.words)" } ?? "Undo") { EditKeys.undo(model) }
+                    .keyboardShortcut("z", modifiers: .command)
+                Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
+            CommandMenu("Group") {
+                let id: UUID? = { if case .group(let id) = model.page, model.search.isEmpty { return id }; return nil }()
+                Button("Make One PDF of Its PDFs…") { if let id { model.combinePDFs(id) } }
+                    .keyboardShortcut("p", modifiers: [.command, .control, .option]).disabled(id == nil)
+                Button("Send Its Files by Mail…") { if let id { model.emailGroup(id) } }
+                    .keyboardShortcut("e", modifiers: [.command, .control, .option]).disabled(id == nil)
+                Button("Make a Zip File…") { if let id { model.zipGroup(id) } }
+                    .keyboardShortcut("z", modifiers: [.command, .control, .option]).disabled(id == nil)
+            }
         }
     }
 }
@@ -40,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if args.contains("-night") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         guard !AppModel.shared.isDemo else { return }
+        Reminders.shared.start(AppModel.shared)
+        AppModel.shared.runRules()
         // The Finder right-click item "File Mate…" (a Service; see NSServices in project.yml).
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
@@ -56,11 +75,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The window can be closed; the app stays, so the Finder key keeps working.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// Check links: amsfilemate://panel (as the Finder key), amsfilemate://page/<start|folders|tags|groups|recent|settings>.
+    // Quick Look: the Mac's preview window asks the app who fills it.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { panel.dataSource = QuickLook.shared; panel.delegate = QuickLook.shared }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {}
+
+    /// Check links: amsfilemate://panel (as the Finder key), amsfilemate://page/<start|folders|tags|groups|recent|inbox|settings>,
+    /// amsfilemate://file?path=… (0.3, a file's details: the link Copy link makes).
+    /// 0.3: files dropped on the app's Dock icon open the small panel for them.
     func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty { panel.show(for: files) }
         for url in urls where url.scheme == "amsfilemate" {
             let model = AppModel.shared
             switch url.host {
+            case "file":
+                guard let path = AppLinks.path(from: url) else { continue }
+                NSApp.activate(ignoringOtherApps: true)
+                model.search = ""
+                if model.entry(path).exists { model.detailsPaths = [path] } else { model.say("\((path as NSString).lastPathComponent) was not found. It may have been moved or removed.", error: true) }
             case "panel": panel.showForFinderSelection()
             case "page":
                 model.search = ""
@@ -69,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "tags": model.page = .tags
                 case "groups": model.page = .groups
                 case "recent": model.page = .recent
+                case "inbox": model.page = .inbox
                 case "settings": model.page = .settings
                 default: model.page = .start
                 }
@@ -216,9 +250,12 @@ final class FinderPanel: NSObject, NSWindowDelegate {
             p.hidesOnDeactivate = false
             p.isReleasedWhenClosed = false
             p.delegate = self
-            let host = NSHostingController(rootView: PanelView(close: { [weak self] in self?.close() })
+            let host = NSHostingController(rootView: PanelView(close: { [weak self] in self?.close() },
+                                                               resize: { [weak self] height in self?.fit(height: height) })
                 .environmentObject(AppModel.shared).environmentObject(state))
-            host.sizingOptions = [.preferredContentSize]
+            // 0.3: the panel is sized by its content's measured height, a step later — never by SwiftUI's own
+            // window sizing, which could resize the panel without end and crash the app (seen on 16 Dec 2026).
+            host.sizingOptions = []
             p.contentViewController = host
             window = p
         }
@@ -242,6 +279,23 @@ final class FinderPanel: NSObject, NSWindowDelegate {
         state.content = nil
     }
 
+    /// Makes the panel as tall as its content, kept on its screen. Done a step later, and only for a real change.
+    private func fit(height: CGFloat) {
+        DispatchQueue.main.async { [weak self] in
+            guard let window = self?.window else { return }
+            let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+            let h = min(height, visible.height)
+            guard abs(window.frame.height - h) > 0.5 else { return }
+            var frame = window.frame
+            frame.origin.y += frame.height - h   // the top stays where it is
+            frame.size.height = h
+            frame.size.width = 440 + 2 * PanelFrame<EmptyView>.margin
+            if frame.minY < visible.minY { frame.origin.y = visible.minY }
+            if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
+            window.setFrame(frame, display: true)
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
         if case .details(let draft)? = state.content { draft.cancel(in: AppModel.shared) }
         state.content = nil
@@ -253,9 +307,10 @@ final class FinderPanel: NSObject, NSWindowDelegate {
 struct PanelView: View {
     @EnvironmentObject var state: PanelState
     let close: () -> Void
+    let resize: (CGFloat) -> Void
 
     var body: some View {
-        PanelFrame {
+        PanelFrame(resize: resize) {
             switch state.content {
             case .details(let draft):
                 DetailsView(draft: draft, close: close).id(draft.id)
@@ -297,18 +352,35 @@ final class KeyPanel: NSPanel {
 struct PanelFrame<Content: View>: View {
     static var margin: CGFloat { 28 }
     @Environment(\.colorScheme) private var scheme
+    var resize: (CGFloat) -> Void = { _ in }
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        content()
-            .frame(width: 440)
-            .background(shape.fill(Color(nsColor: .windowBackgroundColor)))
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(scheme == .dark ? Color.white.opacity(0.55) : Color.black.opacity(0.45), lineWidth: 1.5))
-            .shadow(color: .black.opacity(scheme == .dark ? 0.8 : 0.5), radius: 20, y: 9)
-            .padding(PanelFrame<EmptyView>.margin)
+        let maxContent = ((NSScreen.main?.visibleFrame.height ?? 800) - 2 * PanelFrame<EmptyView>.margin - 16)
+        // Taller than the screen: the parts scroll inside the panel.
+        ScrollView(.vertical) {
+            content()
+                .frame(width: 440)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { g in Color.clear.preference(key: PanelHeight.self, value: g.size.height) })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 440)
+        .frame(maxHeight: maxContent)
+        .background(shape.fill(Color(nsColor: .windowBackgroundColor)))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(scheme == .dark ? Color.white.opacity(0.55) : Color.black.opacity(0.45), lineWidth: 1.5))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.8 : 0.5), radius: 20, y: 9)
+        .padding(PanelFrame<EmptyView>.margin)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .onPreferenceChange(PanelHeight.self) { h in resize(min(h, maxContent) + 2 * PanelFrame<EmptyView>.margin) }
     }
+}
+
+struct PanelHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 // MARK: - Open at login
@@ -324,6 +396,22 @@ enum LoginStart {
             return nil
         } catch {
             return "Could not change this: \(error.localizedDescription)"
+        }
+    }
+}
+
+
+/// The keys of the Edit menu.
+@MainActor
+enum EditKeys {
+    /// Typing first: in a text box with something to undo, ⌘Z undoes the typing. Otherwise the last thing done in the app.
+    static func undo(_ model: AppModel) {
+        if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable, editor.undoManager?.canUndo == true {
+            NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+        } else if model.undoStep != nil {
+            model.undo()
+        } else {
+            NSSound.beep()
         }
     }
 }

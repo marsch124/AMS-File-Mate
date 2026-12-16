@@ -12,6 +12,21 @@ struct GroupEdit: Identifiable {
     var symbol = "square.stack.3d.up"
     /// Files to put in the new group once it is saved.
     var addPaths: [String] = []
+    /// 0.3: the group it sits inside, its note, its cover picture.
+    var parent: UUID?
+    var note = ""
+    var cover: UUID?
+
+    init(groupID: UUID? = nil, name: String = "", colour: String = "violet", symbol: String = "square.stack.3d.up",
+         addPaths: [String] = [], parent: UUID? = nil) {
+        self.groupID = groupID; self.name = name; self.colour = colour; self.symbol = symbol; self.addPaths = addPaths; self.parent = parent
+    }
+
+    /// The editor for a group as it is.
+    init(_ g: FileGroup) {
+        self.init(groupID: g.id, name: g.name, colour: g.colour, symbol: g.symbol, parent: g.parent)
+        note = g.note; cover = g.cover
+    }
 }
 
 struct MainView: View {
@@ -41,6 +56,17 @@ struct MainView: View {
         .sheet(item: $model.groupEdit) { edit in
             GroupEditor(edit: edit)
         }
+        .sheet(item: Binding(get: { model.renamingMany.map { DetailsRequest(paths: $0) } }, set: { if $0 == nil { model.renamingMany = nil } })) { request in
+            BatchRenameSheet(paths: request.paths)
+        }
+        .sheet(item: Binding(get: { model.tagEdit.map { RenameRequest(path: $0) } }, set: { if $0 == nil { model.tagEdit = nil } })) { request in
+            TagEditSheet(tag: request.path)
+        }
+        .sheet(item: Binding(get: { model.ruleFolder.map { RenameRequest(path: $0) } }, set: { if $0 == nil { model.ruleFolder = nil } })) { request in
+            RuleSheet(folder: request.path)
+        }
+        .sheet(isPresented: $model.savingSearch) { SaveSearchSheet() }
+        .onChange(of: model.page) { _, _ in model.filter = ListFilter() }
         .confirmationDialog(removeTitle, isPresented: Binding(get: { model.removing != nil }, set: { if !$0 { model.removing = nil } })) {
             Button("Remove", role: .destructive) {
                 if let paths = model.removing { model.remove(paths) }
@@ -77,6 +103,10 @@ struct MainView: View {
             Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
             Text(notice.text).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            if notice.undo, let step = model.undoStep {
+                Button { model.undo() } label: { KeyLabel(title: "Undo \(step.words)", symbol: "arrow.uturn.backward", key: "⌘Z") }
+                    .controlSize(.small).accessibilityIdentifier("noticeUndo")
+            }
             if notice.isError {
                 Button("Close") { model.notice = nil }.controlSize(.small)
             }
@@ -120,6 +150,7 @@ struct MainView: View {
             case .groups: GroupsPage()
             case .group(let id): FileListPage(kind: .group(id))
             case .recent: FileListPage(kind: .recent)
+            case .inbox: InboxPage()
             case .settings: SettingsPage()
             }
         }
@@ -161,7 +192,8 @@ struct Sidebar: View {
          Item(page: .tags, name: "Tags", symbol: "tag.fill", colour: Palette.tags, key: "3"),
          Item(page: .groups, name: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups, key: "4"),
          Item(page: .recent, name: "Recent", symbol: "clock.fill", colour: Palette.recent, key: "5"),
-         Item(page: .settings, name: "Settings", symbol: "gearshape.fill", colour: Palette.settings, key: "6")]
+         Item(page: .inbox, name: "Inbox", symbol: "tray.and.arrow.down.fill", colour: Palette.inbox, key: "6"),
+         Item(page: .settings, name: "Settings", symbol: "gearshape.fill", colour: Palette.settings, key: "7")]
     }
 
     private func isOn(_ page: Page) -> Bool {
@@ -183,6 +215,11 @@ struct Sidebar: View {
                         ColourSquare(symbol: item.symbol, colour: item.colour, size: 24)
                         Text(item.name).foregroundStyle(isOn(item.page) ? item.colour : .primary)
                             .fontWeight(isOn(item.page) ? .semibold : .regular)
+                        if item.page == .inbox && !model.inbox.isEmpty {
+                            Text("\(model.inbox.count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+                                .padding(.horizontal, 5).background(Capsule().fill(Palette.inbox))
+                                .help("New files in Downloads").accessibilityLabel("\(model.inbox.count) new files")
+                        }
                         Spacer(minLength: 0)
                         KeyHint(key: "⌘\(item.key)").foregroundStyle(.secondary)
                     }
@@ -240,11 +277,20 @@ struct GroupTile: View {
 
     var body: some View {
         let colour = Palette.colour(named: group.colour)
-        Button { model.page = .group(group.id) } label: {
+        let inside = model.library.children(of: group.id).count
+        Button { model.search = ""; model.page = .group(group.id) } label: {
             HStack(spacing: 8) {
-                Image(systemName: group.symbol).font(.system(size: 20, weight: .medium)).frame(width: 26)
-                Text(group.name).fontWeight(.medium).lineLimit(1)
+                if let cover = group.cover.flatMap({ model.library.record(id: $0) }) {
+                    Thumb(entry: model.entry(cover.path), size: 26)
+                } else {
+                    Image(systemName: group.symbol).font(.system(size: 20, weight: .medium)).frame(width: 26)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(group.name).fontWeight(.medium).lineLimit(1)
+                    if inside > 0 { Text(inside == 1 ? "+ 1 group inside" : "+ \(inside) groups inside").font(.caption2).opacity(0.85) }
+                }
                 Spacer(minLength: 4)
+                if group.archived { Image(systemName: "archivebox").help("Archived") }
                 Text("\(model.library.paths(of: group).count)").font(.callout).monospacedDigit()
             }
             .foregroundStyle(colour)
@@ -258,7 +304,11 @@ struct GroupTile: View {
             return true
         } isTargeted: { over = $0 }
         .contextMenu {
-            Button("Edit group…") { model.groupEdit = GroupEdit(groupID: group.id, name: group.name, colour: group.colour, symbol: group.symbol) }
+            Button("Edit group…") { model.groupEdit = GroupEdit(group) }
+            Button(group.archived ? "Bring back from the archive" : "Archive this group") {
+                model.keepUndo(model.startUndo(group.archived ? "Bring back" : "Archive"))
+                model.library.setArchived(!group.archived, group: group.id); model.save(); model.tick += 1
+            }
         }
         .accessibilityIdentifier("group-\(group.name)")
     }
@@ -271,7 +321,7 @@ struct TagTile: View {
     var body: some View {
         // Its Finder colour; a tag with no colour in Finder: a colour picked by its name, and a hollow tag mark.
         let colour = Palette.tag(name: tag.name, colour: tag.colour)
-        Button { model.page = .tag(tag.name) } label: {
+        Button { model.search = ""; model.page = .tag(tag.name) } label: {
             HStack(spacing: 8) {
                 Image(systemName: tag.colour == .none ? "tag" : "tag.fill").font(.system(size: 18, weight: .medium)).frame(width: 24)
                 Text(tag.name).fontWeight(.medium).lineLimit(1)
@@ -284,6 +334,7 @@ struct TagTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { Button("Name and colour…") { model.tagEdit = tag.name } }
         .accessibilityIdentifier("tag-\(tag.name)")
     }
 }
@@ -312,6 +363,10 @@ struct FileRow: View {
             if entry.exists && !entry.downloaded {
                 CloudMark()
             }
+            if record?.pinned != nil {
+                Image(systemName: "pin.fill").foregroundStyle(Palette.pinned).help("Pinned on the start page").accessibilityLabel("Pinned")
+            }
+            if let due = record?.due { DueMark(due: due) }
             Spacer(minLength: 6)
             ForEach(model.library.groups(ofPath: entry.path).prefix(2)) { group in
                 Pill(text: group.name, colour: Palette.colour(named: group.colour), dot: false)
@@ -338,7 +393,18 @@ struct FileMenu: View {
         } else {
             Button("Details…") { model.detailsPaths = paths }
             Button("Open") { model.open(paths) }
+            Button("Quick Look") { QuickLook.shared.show(paths.map(model.url)) }
             Button("Show in Finder") { model.reveal(paths) }
+            if paths.contains(where: { model.entry($0).exists && !model.entry($0).downloaded }) {
+                Button("Download from iCloud") { model.download(paths) }
+            }
+            Divider()
+            let pinned = paths.allSatisfy(model.isPinned)
+            Button(pinned ? "Unpin from the start page" : "Pin to the start page") { model.setPinned(!pinned, paths) }
+            if paths.count == 1 {
+                Button("Copy File Mate link") { model.copyLink(paths[0]) }
+                Button("Make a PARAGON task") { model.paragonTask(paths[0]) }
+            }
             Divider()
             Menu("Tags") {
                 ForEach(model.offeredTags, id: \.name) { tag in
@@ -351,7 +417,7 @@ struct FileMenu: View {
                 Button("New tag…") { model.detailsPaths = paths }
             }
             Menu("Groups") {
-                ForEach(model.library.liveGroups) { g in
+                ForEach(model.library.activeGroups) { g in
                     let all = paths.allSatisfy { p in model.library.groups(ofPath: p).contains { $0.id == g.id } }
                     Button { model.setMember(paths, of: g.id, member: !all); model.tick += 1 } label: {
                         if all { Label(g.name, systemImage: "checkmark") } else { Text(g.name) }
@@ -362,10 +428,19 @@ struct FileMenu: View {
             }
             if let group {
                 Button("Take out of this group") { model.setMember(paths, of: group, member: false); model.tick += 1 }
+                if paths.count == 1, let id = model.library.record(forPath: paths[0])?.id {
+                    Button("Use as the group's cover picture") {
+                        if let g = model.library.liveGroups.first(where: { $0.id == group }) {
+                            model.keepUndo(model.startUndo("Cover picture"))
+                            model.library.updateGroup(id: g.id, name: g.name, colour: g.colour, symbol: g.symbol, parent: g.parent, note: g.note, cover: id)
+                            model.save(); model.tick += 1
+                        }
+                    }
+                }
             }
             Divider()
-            if paths.count == 1 { Button("Rename…") { model.renaming = paths[0] } }
-            Button("Move…") { FileActions.chooseFolderAndMove(paths, model: model) }
+            if paths.count == 1 { Button("Rename…") { model.renaming = paths[0] } } else { Button("Rename \(paths.count) files…") { model.renamingMany = paths } }
+            Menu("Move to") { MoveToMenu(paths: paths) }
             Button("Remove…") { model.removing = paths }
         }
     }
@@ -374,6 +449,7 @@ struct FileMenu: View {
 @MainActor
 enum FileActions {
     static func toggle(tag: String, on paths: [String], off: Bool, model: AppModel) {
+        model.keepUndo(model.startUndo(off ? "Take off tag" : "Add tag", tagPaths: paths))
         for p in paths {
             var names = model.tags(of: p).map(\.name)
             if off { names.removeAll { $0 == tag } } else if !names.contains(tag) { names.append(tag) }
@@ -427,22 +503,45 @@ struct StartPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
+                let pinned = model.library.pinnedFiles
+                if !pinned.isEmpty {
+                    PageHeading(title: "Pinned", symbol: "pin.fill", colour: Palette.pinned, subtitle: "Your favourite files. Right-click one to unpin it.")
+                    fileRows(pinned.map(\.path))
+                }
+                let due = model.library.dueFiles.filter { $0.due! < Date().addingTimeInterval(14 * 86400) }
+                if !due.isEmpty {
+                    PageHeading(title: "Due soon", symbol: "calendar.badge.clock", colour: Palette.due, subtitle: "Files with a due date in the next two weeks, or past it.")
+                        .padding(.top, pinned.isEmpty ? 0 : 6)
+                    fileRows(due.map(\.path))
+                }
                 PageHeading(title: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups,
                             subtitle: "Lists of files from any folders. Nothing is moved.") {
-                    if model.library.liveGroups.count > 1 {
+                    if model.library.activeGroups.count > 1 {
                         FilterField(text: $groupFilter, prompt: "Find a group", colour: Palette.groups).accessibilityIdentifier("groupFilter")
                     }
                     Button { model.groupEdit = GroupEdit() } label: { KeyLabel(title: "New group", symbol: "plus", key: "⌘N") }
                         .buttonStyle(.borderedProminent).tint(Palette.groups).accessibilityIdentifier("newGroup")
                 }
-                let groups = filteredGroups(model.library.liveGroups, groupFilter)
-                if model.library.liveGroups.isEmpty {
+                .padding(.top, pinned.isEmpty && due.isEmpty ? 0 : 6)
+                // The top groups; typing finds among all of them, the ones inside others too.
+                let groups = groupFilter.trimmingCharacters(in: .whitespaces).isEmpty ? model.library.children(of: nil)
+                                                                                     : filteredGroups(model.library.activeGroups, groupFilter)
+                if model.library.activeGroups.isEmpty {
                     Text("No groups yet. Make one, then drag files onto it from Finder.").foregroundStyle(.secondary).font(.callout)
                 } else if groups.isEmpty {
                     Text("No group has that name.").foregroundStyle(.secondary).font(.callout)
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                         ForEach(groups) { GroupTile(group: $0) }
+                    }
+                }
+                let searches = model.library.liveSearches
+                if !searches.isEmpty {
+                    PageHeading(title: "Kept searches", symbol: "magnifyingglass", colour: Palette.search,
+                                subtitle: "Click one to search again. Right-click to remove it.")
+                        .padding(.top, 6)
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                        ForEach(searches) { SearchTile(search: $0) }
                     }
                 }
                 PageHeading(title: "Tags", symbol: "tag.fill", colour: Palette.tags,
@@ -472,22 +571,26 @@ struct StartPage: View {
                 if recent.isEmpty {
                     Text("Files you open, tag or note in the app show here.").foregroundStyle(.secondary).font(.callout)
                 } else {
-                    VStack(spacing: 0) {
-                        ForEach(recent) { record in
-                            Divider()
-                            Button { model.detailsPaths = [record.path] } label: {
-                                FileRow(entry: model.entry(record.path)).padding(.vertical, 3).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu { FileMenu(paths: [record.path]) }
-                        }
-                    }
+                    fileRows(recent.map(\.path))
                 }
             }
             .padding(12)
             .id(model.tick)
         }
         .accessibilityIdentifier("startPage")
+    }
+
+    private func fileRows(_ paths: [String]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(paths, id: \.self) { path in
+                Divider()
+                Button { model.detailsPaths = [path] } label: {
+                    FileRow(entry: model.entry(path)).padding(.vertical, 3).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu { FileMenu(paths: [path]) }
+            }
+        }
     }
 
     private var topTags: [FinderTag] {
@@ -506,7 +609,7 @@ struct TagsPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 PageHeading(title: "Tags", symbol: "tag.fill", colour: Palette.tags,
-                            subtitle: model.readingTags ? "Reading the tags of iCloud Drive…" : "Apple's own tags, the same as in Finder. The number is how many files carry the tag.") {
+                            subtitle: model.readingTags ? "Reading the tags of iCloud Drive…" : "Apple's own tags, the same as in Finder. The number is how many files carry the tag. Right-click a tag for its name and colour.") {
                     FilterField(text: $filter, prompt: "Find a tag", colour: Palette.tags, key: true).accessibilityIdentifier("tagFilter")
                     Button { model.readAllTags() } label: { KeyLabel(title: "Read tags again", symbol: "arrow.clockwise", key: "⌘R") }
                         .keyboardShortcut("r", modifiers: .command)
@@ -521,8 +624,28 @@ struct TagsPage: View {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                     ForEach(tags, id: \.name) { TagTile(tag: $0) }
                 }
+                PageHeading(title: "Automatic tags", symbol: "wand.and.stars", colour: Palette.rules,
+                            subtitle: "New files in these folders get the tag by themselves. Make one on a folder's page: Automatic tag.")
+                    .padding(.top, 8)
+                if model.library.liveRules.isEmpty {
+                    Text("None yet.").foregroundStyle(.secondary).font(.callout)
+                }
+                ForEach(model.library.liveRules) { rule in
+                    HStack(spacing: 6) {
+                        Image(systemName: "folder.fill").foregroundStyle(Palette.folders)
+                        Text(rule.folder.replacingOccurrences(of: "/", with: " › "))
+                        Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                        Pill.tag(rule.tag, model.tagColours[rule.tag] ?? .none)
+                        Text("since \(rule.since.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        Button("Remove") { model.keepUndo(model.startUndo("Remove automatic tag")); model.library.removeRule(id: rule.id); model.save(); model.tick += 1 }
+                            .controlSize(.small).foregroundStyle(Palette.remove)
+                    }
+                    .accessibilityIdentifier("rule-\(rule.tag)")
+                }
             }
             .padding(12)
+            .id(model.tick)
         }
         .accessibilityIdentifier("tagsPage")
     }
@@ -531,19 +654,21 @@ struct TagsPage: View {
 struct GroupsPage: View {
     @EnvironmentObject var model: AppModel
     @State private var filter = ""
+    @State private var showArchived = false
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 6)]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 PageHeading(title: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups,
-                            subtitle: "Click a group to see its files. Drag files onto a group from Finder to add them.") {
+                            subtitle: "Click a group to see its files and the groups inside it. Drag files onto a group from Finder to add them.") {
                     FilterField(text: $filter, prompt: "Find a group", colour: Palette.groups, key: true).accessibilityIdentifier("groupFilter")
                     Button { model.groupEdit = GroupEdit() } label: { KeyLabel(title: "New group", symbol: "plus", key: "⌘N") }
                         .buttonStyle(.borderedProminent).tint(Palette.groups)
                 }
-                let groups = filteredGroups(model.library.liveGroups, filter)
-                if model.library.liveGroups.isEmpty {
+                let typed = !filter.trimmingCharacters(in: .whitespaces).isEmpty
+                let groups = typed ? filteredGroups(model.library.activeGroups, filter) : model.library.children(of: nil)
+                if model.library.activeGroups.isEmpty {
                     Text("No groups yet.").foregroundStyle(.secondary).font(.callout)
                 } else if groups.isEmpty {
                     Text("No group has that name.").foregroundStyle(.secondary).font(.callout)
@@ -551,8 +676,31 @@ struct GroupsPage: View {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                     ForEach(groups) { GroupTile(group: $0) }
                 }
+                let archived = model.library.liveGroups.filter(\.archived)
+                if !archived.isEmpty {
+                    Button { showArchived.toggle() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: showArchived ? "chevron.down" : "chevron.right").font(.caption)
+                            Image(systemName: "archivebox.fill")
+                            Text("Archived groups (\(archived.count))").fontWeight(.medium)
+                            KeyHint(key: "⌥⌘A").foregroundStyle(.secondary)
+                        }
+                        .foregroundStyle(.secondary).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut("a", modifiers: [.command, .option])
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("archivedToggle")
+                    if showArchived {
+                        Text("Finished groups, kept with their files. Right-click one to bring it back.").font(.caption).foregroundStyle(.secondary)
+                        LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                            ForEach(archived) { GroupTile(group: $0) }
+                        }
+                    }
+                }
             }
             .padding(12)
+            .id(model.tick)
         }
         .accessibilityIdentifier("groupsPage")
     }
@@ -625,11 +773,14 @@ struct CloudMark: View {
 struct FileListPage: View {
     enum Kind: Hashable { case folder, tag(String), group(UUID), recent, search }
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var recents = Recents.shared
     let kind: Kind
     @State private var selection = Set<String>()
     @State private var dropOver = false
+    @AppStorage("viewMode") private var modeName = ViewMode.list.rawValue
+    private var mode: ViewMode { ViewMode(rawValue: modeName) ?? .list }
 
-    private var entries: [Entry] {
+    private var allEntries: [Entry] {
         _ = model.tick
         switch kind {
         case .folder: return model.contents(of: model.folderPath)
@@ -640,6 +791,13 @@ struct FileListPage: View {
         case .recent: return model.library.recent(limit: 60).map { model.entry($0.path) }
         case .search: return model.searchResults.map(model.entry)
         }
+    }
+
+    /// What the filter lets through.
+    private var entries: [Entry] {
+        let all = allEntries
+        guard !model.filter.isEmpty else { return all }
+        return all.filter { model.filter.passes(name: $0.name, isFolder: $0.isFolder, modified: $0.modified, tags: model.tags(of: $0.path).map(\.name)) }
     }
 
     private var groupID: UUID? { if case .group(let id) = kind { return id }; return nil }
@@ -654,19 +812,44 @@ struct FileListPage: View {
     }
 
     var body: some View {
+        let all = allEntries
         let list = entries
         let chosen = list.map(\.path).filter(selection.contains)
         VStack(alignment: .leading, spacing: 0) {
-            heading(count: list.count).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+            heading(count: list.count, of: all.count).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+            if let id = groupID { groupExtras(id).padding(.horizontal, 12).padding(.bottom, 6) }
+            HStack(spacing: 8) {
+                FilterBar()
+                Spacer(minLength: 6)
+                ViewModePicker()
+            }
+            .padding(.horizontal, 12).padding(.bottom, 6)
             actionBar(chosen).padding(.horizontal, 12).padding(.bottom, 6)
             Divider()
             if list.isEmpty {
-                Text(emptyWords).foregroundStyle(.secondary).font(.callout).padding(12)
+                Text(all.isEmpty ? emptyWords : "No file here fits the filter. Show all (⌥⌘0) brings them back.").foregroundStyle(.secondary).font(.callout).padding(12)
                 Spacer(minLength: 0)
+            } else if mode == .grid {
+                FileGrid(entries: list, selection: $selection, group: groupID)
             } else {
                 List(selection: $selection) {
-                    ForEach(list) { entry in
-                        FileRow(entry: entry, showPlace: kind != .folder).tag(entry.path)
+                    if mode == .months {
+                        ForEach(byMonth(list), id: \.title) { month in
+                            Section(month.title) {
+                                ForEach(month.entries) { entry in FileRow(entry: entry, showPlace: kind != .folder).tag(entry.path) }
+                            }
+                        }
+                    } else if let id = groupID, model.filter.isEmpty {
+                        // In a group, the files can be dragged into their own order.
+                        ForEach(list) { entry in FileRow(entry: entry, showPlace: true).tag(entry.path) }
+                            .onMove { from, to in
+                                let moving = from.map { list[$0].path }
+                                model.keepUndo(model.startUndo("Sort"))
+                                model.library.moveFiles(in: id, paths: moving, before: to < list.count ? list[to].path : nil)
+                                model.save(); model.tick += 1
+                            }
+                    } else {
+                        ForEach(list) { entry in FileRow(entry: entry, showPlace: kind != .folder).tag(entry.path) }
                     }
                 }
                 .listStyle(.inset)
@@ -675,6 +858,10 @@ struct FileListPage: View {
                     FileMenu(paths: list.map(\.path).filter(paths.contains), group: groupID)
                 } primaryAction: { paths in
                     model.open(list.map(\.path).filter(paths.contains))
+                }
+                .onKeyPress(.space) {
+                    QuickLook.shared.toggle(chosen.map(model.url))
+                    return .handled
                 }
                 .accessibilityIdentifier("fileList")
             }
@@ -704,39 +891,69 @@ struct FileListPage: View {
     }
 
     @ViewBuilder
-    private func heading(count: Int) -> some View {
+    private func heading(count: Int, of all: Int) -> some View {
         switch kind {
         case .folder:
             VStack(alignment: .leading, spacing: 4) {
                 PageHeading(title: model.folderPath.isEmpty ? "iCloud Drive" : (model.folderPath as NSString).lastPathComponent,
-                            symbol: "folder.fill", colour: Palette.folders, subtitle: countWords(count)) {
+                            symbol: "folder.fill", colour: Palette.folders, subtitle: countWords(count, all)) {
                     if !model.folderPath.isEmpty {
                         Button { model.folderPath = Rules.parent(of: model.folderPath) } label: { KeyLabel(title: "Up", symbol: "arrow.up", key: "⌘↑") }
                             .typingSafeKey(.upArrow, modifiers: .command, whileTyping: #selector(NSResponder.moveToBeginningOfDocument(_:))) {
                                 model.folderPath = Rules.parent(of: model.folderPath)
                             }
                             .accessibilityIdentifier("folderUp")
+                        Button { model.makeGroup(fromFolder: model.folderPath) } label: { KeyLabel(title: "Make a group", symbol: "square.stack.3d.up", key: "⌥⌘G") }
+                            .keyboardShortcut("g", modifiers: [.command, .option])
+                            .help("A new group with the files of this folder. They stay where they are.")
+                            .accessibilityIdentifier("groupFromFolder")
+                        Button { model.ruleFolder = model.folderPath } label: { KeyLabel(title: "Automatic tag", symbol: "wand.and.stars", key: "⌥⌘T") }
+                            .keyboardShortcut("t", modifiers: [.command, .option])
+                            .help("New files that arrive in this folder get a tag by themselves.")
+                            .accessibilityIdentifier("autoTag")
                     }
-                    Button { model.reveal([model.folderPath]) } label: { KeyLabel(title: "Show folder in Finder", symbol: "arrow.up.forward.square", key: "⌥⌘R") }
+                    Button { model.reveal([model.folderPath]) } label: { KeyLabel(title: "Show in Finder", symbol: "arrow.up.forward.square", key: "⌥⌘R") }
                         .keyboardShortcut("r", modifiers: [.command, .option])
                 }
                 crumbs
             }
         case .tag(let name):
-            PageHeading(title: name, symbol: (model.tagColours[name] ?? .none) == .none ? "tag" : "tag.fill",
-                        colour: Palette.tag(name: name, colour: model.tagColours[name] ?? .none), subtitle: countWords(count) + " with this tag") {
+            PageHeading(title: name, symbol: (model.tagColours[name] ?? TagColour.none) == .none ? "tag" : "tag.fill",
+                        colour: Palette.tag(name: name, colour: model.tagColours[name] ?? .none), subtitle: countWords(count, all) + " with this tag") {
+                Button { model.tagEdit = name } label: { KeyLabel(title: "Name and colour", symbol: "paintpalette", key: "⌥⌘E") }
+                    .keyboardShortcut("e", modifiers: [.command, .option])
+                    .accessibilityIdentifier("editTag")
                 Button { model.page = .tags } label: { KeyLabel(title: "All tags", symbol: "chevron.left", key: "⌘[") }
                     .keyboardShortcut("[", modifiers: .command)
             }
         case .group(let id):
             if let g = model.library.liveGroups.first(where: { $0.id == id }) {
                 PageHeading(title: g.name, symbol: g.symbol, colour: Palette.colour(named: g.colour),
-                            subtitle: countWords(count) + ". Drag files here from Finder to add them.") {
-                    Button { model.page = .groups } label: { KeyLabel(title: "All groups", symbol: "chevron.left", key: "⌘[") }
-                        .keyboardShortcut("[", modifiers: .command)
-                    Button { model.groupEdit = GroupEdit(groupID: g.id, name: g.name, colour: g.colour, symbol: g.symbol) } label: { KeyLabel(title: "Edit group", symbol: "pencil", key: "⌥⌘E") }
+                            subtitle: (g.archived ? "Archived. " : "") + countWords(count, all) + ". Drag files here from Finder to add them; drag a row to sort.") {
+                    Button { model.page = g.parent.map { Page.group($0) } ?? .groups } label: {
+                        KeyLabel(title: g.parent.flatMap { p in model.library.liveGroups.first { $0.id == p }?.name } ?? "All groups", symbol: "chevron.left", key: "⌘[")
+                    }
+                    .keyboardShortcut("[", modifiers: .command)
+                    Button { model.groupEdit = GroupEdit(g) } label: { KeyLabel(title: "Edit group", symbol: "pencil", key: "⌥⌘E") }
                         .keyboardShortcut("e", modifiers: [.command, .option])
                         .accessibilityIdentifier("editGroup")
+                    Menu {
+                        Button { model.combinePDFs(id) } label: { Label("Make one PDF of its PDFs…", systemImage: "doc.on.doc") }
+                            .keyboardShortcut("p", modifiers: [.command, .control, .option])
+                        Button { model.emailGroup(id) } label: { Label("Send its files by mail…", systemImage: "envelope") }
+                            .keyboardShortcut("e", modifiers: [.command, .control, .option])
+                        Button { model.zipGroup(id) } label: { Label("Make a zip file…", systemImage: "doc.zipper") }
+                            .keyboardShortcut("z", modifiers: [.command, .control, .option])
+                        Divider()
+                        Button { model.groupEdit = GroupEdit(parent: id) } label: { Label("New group inside", systemImage: "plus") }
+                        Button {
+                            model.keepUndo(model.startUndo(g.archived ? "Bring back" : "Archive"))
+                            model.library.setArchived(!g.archived, group: id); model.save(); model.tick += 1
+                            model.say(g.archived ? "Brought back from the archive" : "Archived. Find it on the Groups page, under Archived groups.", undo: true)
+                        } label: { Label(g.archived ? "Bring back from the archive" : "Archive this group", systemImage: "archivebox") }
+                    } label: { Label("Share and more", systemImage: "square.and.arrow.up") }
+                    .fixedSize()
+                    .accessibilityIdentifier("groupMore")
                     Button { FileActions.chooseFilesAndAdd(to: g.id, model: model) } label: { KeyLabel(title: "Add files", symbol: "plus", key: "⇧⌘A") }
                         .keyboardShortcut("a", modifiers: [.command, .shift])
                         .buttonStyle(.borderedProminent).tint(Palette.colour(named: g.colour)).accessibilityIdentifier("addFiles")
@@ -751,11 +968,63 @@ struct FileListPage: View {
             PageHeading(title: "Recent files", symbol: "clock.fill", colour: Palette.recent, subtitle: "What you last opened, tagged or noted in the app, newest first.")
         case .search:
             PageHeading(title: "Search", symbol: "magnifyingglass", colour: Palette.search,
-                        subtitle: model.searching ? "Searching iCloud Drive…" : countWords(count) + " found by name, tag, group or note")
+                        subtitle: model.searching ? "Searching iCloud Drive…" : countWords(count, all) + " found by name, tag, group or note") {
+                Button { model.savingSearch = true } label: { KeyLabel(title: "Keep as a tile", symbol: "plus.square.on.square", key: "⌘S") }
+                    .keyboardShortcut("s", modifiers: .command)
+                    .accessibilityIdentifier("keepSearch")
+            }
         }
     }
 
-    private func countWords(_ n: Int) -> String { n == 1 ? "1 item" : "\(n) items" }
+    /// In a group: the way down from the top, the groups inside it, and its note with tick boxes.
+    @ViewBuilder
+    private func groupExtras(_ id: UUID) -> some View {
+        if let g = model.library.liveGroups.first(where: { $0.id == id }) {
+            let trail = model.library.trail(of: id)
+            let inside = model.library.children(of: id)
+            VStack(alignment: .leading, spacing: 6) {
+                if trail.count > 1 {
+                    HStack(spacing: 3) {
+                        ForEach(Array(trail.enumerated()), id: \.offset) { i, step in
+                            if i > 0 { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }
+                            Button(step.name) { model.page = .group(step.id) }.buttonStyle(.link).disabled(step.id == id)
+                        }
+                    }
+                    .font(.callout)
+                }
+                if !inside.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 6)], alignment: .leading, spacing: 6) {
+                        ForEach(inside) { GroupTile(group: $0) }
+                    }
+                }
+                if !g.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "note.text").foregroundStyle(Palette.notes)
+                        VStack(alignment: .leading, spacing: 3) {
+                            let plain = g.note.components(separatedBy: "\n").filter { l in
+                                let t = l.trimmingCharacters(in: .whitespaces); return !t.hasPrefix(Checklist.open) && !t.hasPrefix(Checklist.done)
+                            }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !plain.isEmpty { Text(plain).fixedSize(horizontal: false, vertical: true) }
+                            ChecklistView(note: g.note, colour: Palette.notes) { line in
+                                model.library.setGroupNote(Checklist.toggled(g.note, line: line), group: id)
+                                model.save(); model.tick += 1
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .font(.callout)
+                    .padding(7)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Palette.notes.opacity(0.08)))
+                    .accessibilityIdentifier("groupNote")
+                }
+            }
+        }
+    }
+
+    private func countWords(_ n: Int, _ all: Int) -> String {
+        let words = n == 1 ? "1 item" : "\(n) items"
+        return n == all ? words : "\(words) of \(all) (filtered)"
+    }
 
     private var crumbs: some View {
         let parts = model.folderPath.split(separator: "/").map(String.init)
@@ -775,23 +1044,44 @@ struct FileListPage: View {
     @ViewBuilder
     private func actionBar(_ chosen: [String]) -> some View {
         if chosen.isEmpty {
-            Text("Select a file for its buttons. Double-click opens it; right-click shows the same actions.")
+            Text("Select a file for its buttons. ⌘-click or ⇧-click selects several, ⌘A all. Space shows it big; double-click opens it.")
                 .font(.caption).foregroundStyle(.secondary).frame(height: 24)
         } else {
             Flow(spacing: 6) {
-                Button { model.detailsPaths = chosen } label: { KeyLabel(title: "Details", symbol: "tag.fill", key: "⌘I") }
-                    .buttonStyle(.borderedProminent).tint(colour).accessibilityIdentifier("actDetails")
+                Button { model.detailsPaths = chosen } label: {
+                    KeyLabel(title: chosen.count == 1 ? "Details" : "Tag \(chosen.count) files", symbol: "tag.fill", key: "⌘I")
+                }
+                .buttonStyle(.borderedProminent).tint(colour).accessibilityIdentifier("actDetails")
                 Button { model.open(chosen) } label: { KeyLabel(title: "Open", symbol: "arrow.up.forward", key: "↩") }
                     .accessibilityIdentifier("actOpen")
+                Button { QuickLook.shared.toggle(chosen.map(model.url)) } label: { KeyLabel(title: "Quick Look", symbol: "eye", key: "space") }
+                    .accessibilityIdentifier("actQuickLook")
                 Button { model.reveal(chosen) } label: { KeyLabel(title: "Show in Finder", symbol: "arrow.up.forward.square", key: "⇧⌘R") }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
+                if chosen.contains(where: { model.entry($0).exists && !model.entry($0).downloaded }) {
+                    Button { model.download(chosen) } label: { KeyLabel(title: "Download", symbol: "icloud.and.arrow.down", key: "⌃⌘D") }
+                        .keyboardShortcut("d", modifiers: [.command, .control])
+                        .accessibilityIdentifier("actDownload")
+                }
+                let pinned = chosen.allSatisfy(model.isPinned)
+                Button { model.setPinned(!pinned, chosen) } label: { KeyLabel(title: pinned ? "Unpin" : "Pin", symbol: pinned ? "pin.slash" : "pin", key: "⌘P") }
+                    .keyboardShortcut("p", modifiers: .command)
+                    .accessibilityIdentifier("actPin")
                 if chosen.count == 1 {
                     Button { model.renaming = chosen[0] } label: { KeyLabel(title: "Rename", symbol: "pencil", key: "⌘E") }
                         .typingSafeKey("e", modifiers: .command) { model.renaming = chosen[0] }
                         .accessibilityIdentifier("actRename")
+                } else {
+                    Button { model.renamingMany = chosen } label: { KeyLabel(title: "Rename \(chosen.count)", symbol: "pencil", key: "⌘E") }
+                        .typingSafeKey("e", modifiers: .command) { model.renamingMany = chosen }
+                        .accessibilityIdentifier("actRenameMany")
                 }
                 Button { FileActions.chooseFolderAndMove(chosen, model: model) } label: { KeyLabel(title: "Move", symbol: "folder", key: "⇧⌘M") }
                     .keyboardShortcut("m", modifiers: [.command, .shift])
+                if !recents.folders.isEmpty {
+                    Menu { MoveToMenu(paths: chosen) } label: { Label("Move to", systemImage: "clock.arrow.circlepath") }
+                        .fixedSize().accessibilityIdentifier("actMoveTo")
+                }
                 if let id = groupID {
                     Button { model.setMember(chosen, of: id, member: false); model.tick += 1 } label: { KeyLabel(title: "Take out of group", symbol: "minus.circle", key: "⌥⌘⌫") }
                         .typingSafeKey(.delete, modifiers: [.command, .option]) { model.setMember(chosen, of: id, member: false); model.tick += 1 }
@@ -824,6 +1114,18 @@ struct RenameSheet: View {
             }
             TextField("Name", text: $name).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save)
                 .accessibilityIdentifier("renameField")
+            HStack(spacing: 6) {
+                Text("Date in front:").font(.callout).foregroundStyle(.secondary)
+                Button { name = Renamer.apply(.dateInFront(model.madeDate(path)), to: name, isFolder: model.entry(path).isFolder) } label: {
+                    KeyLabel(title: "The file's date", symbol: "calendar", key: "⌘D")
+                }
+                .keyboardShortcut("d", modifiers: .command).accessibilityIdentifier("renameFileDate")
+                Button { name = Renamer.apply(.dateInFront(Date()), to: name, isFolder: model.entry(path).isFolder) } label: {
+                    KeyLabel(title: "Today", key: "⇧⌘D")
+                }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+            }
+            .controlSize(.small)
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
                 Button { model.renaming = nil } label: { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
@@ -899,6 +1201,50 @@ struct GroupEditor: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Picture").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.guide)
                     SymbolPicker(symbol: $edit.symbol, colour: colour)
+                    if let id = edit.groupID, let g = model.library.liveGroups.first(where: { $0.id == id }) {
+                        let files = model.library.paths(of: g).filter { [.photo, .pdf].contains(FileKind.of(name: $0)) }
+                        if !files.isEmpty {
+                            Picker("Cover", selection: $edit.cover) {
+                                Text("The picture above").tag(UUID?.none)
+                                ForEach(files, id: \.self) { p in
+                                    if let r = model.library.record(forPath: p) { Text((p as NSString).lastPathComponent).tag(Optional(r.id)) }
+                                }
+                            }
+                            .fixedSize()
+                            .accessibilityIdentifier("groupCover")
+                        }
+                    }
+                }
+            }
+            HStack(alignment: .top, spacing: 8) {
+                ColourSquare(symbol: "square.stack.3d.up.fill", colour: Palette.groups, size: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Inside").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.groups)
+                    Picker("", selection: $edit.parent) {
+                        Text("No group: at the top").tag(UUID?.none)
+                        ForEach(model.library.activeGroups.filter { g in edit.groupID.map { model.library.canNest($0, under: g.id) } ?? true }) { g in
+                            Text(model.library.trail(of: g.id).map(\.name).joined(separator: " › ")).tag(Optional(g.id))
+                        }
+                    }
+                    .labelsHidden().fixedSize()
+                    .accessibilityIdentifier("groupParent")
+                }
+            }
+            HStack(alignment: .top, spacing: 8) {
+                ColourSquare(symbol: "note.text", colour: Palette.notes, size: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text("Note").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.notes)
+                        Spacer(minLength: 4)
+                        Button { edit.note = Checklist.adding(to: edit.note) } label: { KeyLabel(title: "Tick box", symbol: "checkmark.square", key: "⌘K") }
+                            .keyboardShortcut("k", modifiers: .command).controlSize(.small)
+                    }
+                    TextEditor(text: $edit.note)
+                        .frame(height: 54).scrollContentBackground(.hidden).padding(3)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+                        .accessibilityIdentifier("groupNoteField")
+                    Text("↩ new line · ⌘↩ saves · esc cancels. A line that starts with ☐ is a tick box.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             if !edit.addPaths.isEmpty {
@@ -909,8 +1255,9 @@ struct GroupEditor: View {
             HStack(spacing: 8) {
                 Button { model.groupEdit = nil } label: { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
                     .keyboardShortcut(.cancelAction)
-                Button(action: save) { HStack { Text("Save"); KeyHint(key: "↩") }.frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).tint(colour).keyboardShortcut(.defaultAction)
+                // ⌘↩, not ↩: ↩ in the note box is a new line and must never save.
+                Button(action: save) { HStack { Text("Save"); KeyHint(key: "⌘↩") }.frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).tint(colour).keyboardShortcut(.return, modifiers: .command)
                     .accessibilityIdentifier("groupSave")
             }
             .controlSize(.large)
@@ -920,13 +1267,17 @@ struct GroupEditor: View {
                     .typingSafeKey(.delete, modifiers: .command, whileTyping: #selector(NSResponder.deleteToBeginningOfLine(_:))) { askRemove = true }
                     .confirmationDialog("Remove the group \"\(edit.name)\"?", isPresented: $askRemove) {
                         Button("Remove group", role: .destructive) {
-                            if let id = edit.groupID { model.library.removeGroup(id: id); model.save() }
+                            if let id = edit.groupID {
+                                model.keepUndo(model.startUndo("Remove group"))
+                                model.library.removeGroup(id: id); model.library.liftChildren(of: id); model.save()
+                                model.say("Group removed. Its files stay where they are.", undo: true)
+                            }
                             if case .group = model.page { model.page = .groups }
                             model.groupEdit = nil
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Only the list goes. Its files stay where they are.")
+                        Text("Only the list goes. Its files stay where they are; groups inside it move up one step.")
                     }
             }
         }
@@ -943,10 +1294,12 @@ struct GroupEditor: View {
             problem = "There is already a group with this name."
             return
         }
+        model.keepUndo(model.startUndo(edit.groupID == nil ? "New group" : "Edit group"))
         if let id = edit.groupID {
-            model.library.updateGroup(id: id, name: name, colour: edit.colour, symbol: edit.symbol)
+            model.library.updateGroup(id: id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: edit.cover)
         } else {
             let group = model.library.addGroup(name: name, colour: edit.colour, symbol: edit.symbol)
+            model.library.updateGroup(id: group.id, name: name, colour: edit.colour, symbol: edit.symbol, parent: edit.parent, note: edit.note, cover: nil)
             for p in edit.addPaths { model.library.setMember(path: p, of: group.id, member: true); model.remember(p) }
         }
         model.save()

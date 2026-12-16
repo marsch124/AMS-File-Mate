@@ -45,6 +45,10 @@ struct GeneralSettings: View {
     @State private var keyWorking = true
     @State private var loginOn = false
     @State private var loginProblem: String?
+    @AppStorage("noteInFinder") private var noteInFinder = true
+    @State private var tidyOn = Reminders.tidyOn
+    @State private var tidyDay = Reminders.tidyDay
+    @State private var tidyHour = Reminders.tidyHour
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -71,6 +75,32 @@ struct GeneralSettings: View {
                     }
                     .accessibilityIdentifier("loginSwitch")
                 if let loginProblem { Text(loginProblem).font(.callout).foregroundStyle(Palette.remove) }
+            }
+            part("note.text", Palette.notes, "Notes") {
+                Toggle("Put a file's note in Finder's comment too (Get Info › Comments)", isOn: $noteInFinder)
+                    .accessibilityIdentifier("noteInFinderSwitch")
+                Text("A comment you wrote yourself in Finder is never replaced.").font(.callout).foregroundStyle(.secondary)
+            }
+            part("bell.fill", Palette.inbox, "Weekly tidy reminder") {
+                Toggle("Remind me to tidy, with how many files are waiting", isOn: $tidyOn)
+                    .onChange(of: tidyOn) { _, on in Reminders.tidyOn = on; Reminders.shared.planAll(model) }
+                    .accessibilityIdentifier("tidySwitch")
+                if tidyOn {
+                    HStack(spacing: 8) {
+                        Picker("Day", selection: $tidyDay) {
+                            ForEach(1...7, id: \.self) { d in Text(Calendar.current.weekdaySymbols[d - 1]).tag(d) }
+                        }
+                        .fixedSize()
+                        Picker("Time", selection: $tidyHour) {
+                            ForEach(6...22, id: \.self) { h in Text(String(format: "%02d:00", h)).tag(h) }
+                        }
+                        .fixedSize()
+                    }
+                    .onChange(of: tidyDay) { _, d in Reminders.tidyDay = d; Reminders.shared.planAll(model) }
+                    .onChange(of: tidyHour) { _, h in Reminders.tidyHour = h; Reminders.shared.planAll(model) }
+                }
+                Text("It counts the new files in Downloads (the Inbox) and the recent files without a tag. Due dates of files remind you at 9 in the morning.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             part("tag.fill", Palette.tags, "Tags") {
                 Text(model.readingTags ? "Reading the tags of iCloud Drive…"

@@ -12,6 +12,8 @@ final class Recents: ObservableObject {
     @Published private(set) var tags: [String] = []
     @Published private(set) var groups: [UUID] = []
     @Published private(set) var links: [FileLink] = []
+    /// 0.3: the folders last moved to, for Move to in one click.
+    @Published private(set) var folders: [String] = []
 
     init() {
         let args = ProcessInfo.processInfo.arguments
@@ -24,6 +26,23 @@ final class Recents: ObservableObject {
         tags = defaults.stringArray(forKey: "recentTags") ?? []
         groups = (defaults.stringArray(forKey: "recentGroups") ?? []).compactMap(UUID.init(uuidString:))
         if let data = defaults.data(forKey: "recentLinks"), let list = try? JSONDecoder().decode([FileLink].self, from: data) { links = list }
+        folders = defaults.stringArray(forKey: "recentFolders") ?? []
+    }
+
+    func used(folders newFolders: [String]) {
+        folders = Picks.pushed(newFolders, onto: folders, limit: Self.limit) { $0 == $1 }
+        defaults.set(folders, forKey: "recentFolders")
+    }
+
+    /// A folder was renamed, moved or removed: the list follows, or forgets it.
+    func forgetMissing(_ exists: (String) -> Bool) {
+        let kept = folders.filter(exists)
+        if kept != folders { folders = kept; defaults.set(folders, forKey: "recentFolders") }
+    }
+
+    func tagRenamed(from old: String, to new: String) {
+        let next = TagWork.renamed(tags, from: old, to: new)
+        if next != tags { tags = next; defaults.set(tags, forKey: "recentTags") }
     }
 
     func used(tags newTags: [String] = [], groups newGroups: [UUID] = [], links newLinks: [FileLink] = []) {

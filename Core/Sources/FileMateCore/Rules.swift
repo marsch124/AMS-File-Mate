@@ -96,7 +96,7 @@ public enum Rules {
         case "amspara": return "PARAGON"
         case "obsidian": return "Obsidian"
         case "message": return "Mail"
-        case "amsmail": return "Mail Companion"
+        case "amsmail", "amsmailcompanion": return "Mail Companion"
         case "notion": return "Notion"
         default: return "App"
         }

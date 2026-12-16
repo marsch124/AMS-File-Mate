@@ -6,6 +6,22 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>AMS File Mate</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Any file</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.item</string>
+				<string>public.folder</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconFile</key>
@@ -36,11 +52,13 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>AMS File Mate asks Finder which files you have selected, so the small panel can show them.</string>
+	<string>AMS File Mate asks Finder which files you have selected and puts your notes in Finder's comments; it asks Safari for the page that is open, to link to it.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>AMS File Mate shows the files of your iCloud Drive, which can include the Desktop.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>AMS File Mate shows the files of your iCloud Drive, which can include Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>AMS File Mate shows the new files in Downloads (the Inbox), so you can put them away in iCloud Drive.</string>
 	<key>NSFileProviderDomainUsageDescription</key>
 	<string>AMS File Mate shows the files of your iCloud Drive and keeps its groups, notes and links there.</string>
 	<key>NSServices</key>

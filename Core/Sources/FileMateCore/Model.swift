@@ -37,11 +37,16 @@ public struct FileRecord: Codable, Identifiable, Equatable {
     public var changed: Date
     /// The file went to the Trash in the app. The record stays as a mark, so another Mac does not bring it back.
     public var removed: Bool
+    /// 0.3: pinned on the start page (when it was pinned; the first pinned shows first).
+    public var pinned: Date?
+    /// 0.3: a due date; a reminder comes at 9 in the morning of that day.
+    public var due: Date?
 
     public init(id: UUID = UUID(), path: String, note: String = "", links: [FileLink] = [],
-                lastUsed: Date? = nil, changed: Date = Date(), removed: Bool = false) {
+                lastUsed: Date? = nil, changed: Date = Date(), removed: Bool = false, pinned: Date? = nil, due: Date? = nil) {
         self.id = id; self.path = path; self.note = note; self.links = links
         self.lastUsed = lastUsed; self.changed = changed; self.removed = removed
+        self.pinned = pinned; self.due = due
     }
 
     public init(from decoder: Decoder) throws {
@@ -53,6 +58,8 @@ public struct FileRecord: Codable, Identifiable, Equatable {
         lastUsed = try? c.decode(Date.self, forKey: .lastUsed)
         changed = (try? c.decode(Date.self, forKey: .changed)) ?? .distantPast
         removed = (try? c.decode(Bool.self, forKey: .removed)) ?? false
+        pinned = try? c.decode(Date.self, forKey: .pinned)
+        due = try? c.decode(Date.self, forKey: .due)
     }
 
     public var name: String { (path as NSString).lastPathComponent }
@@ -72,11 +79,21 @@ public struct FileGroup: Codable, Identifiable, Equatable {
     public var changed: Date
     /// A removed group stays in the file as a mark, so another Mac does not bring it back.
     public var removed: Bool
+    /// 0.3: the group this one sits inside (nil = at the top).
+    public var parent: UUID?
+    /// 0.3: a finished group: kept, but out of the way.
+    public var archived: Bool
+    /// 0.3: a note on the whole group.
+    public var note: String
+    /// 0.3: the record of the file whose picture is the group's cover (nil = its symbol).
+    public var cover: UUID?
 
     public init(id: UUID = UUID(), name: String, colour: String = "violet", symbol: String = "square.stack.3d.up",
-                files: [UUID] = [], changed: Date = Date(), removed: Bool = false) {
+                files: [UUID] = [], changed: Date = Date(), removed: Bool = false,
+                parent: UUID? = nil, archived: Bool = false, note: String = "", cover: UUID? = nil) {
         self.id = id; self.name = name; self.colour = colour; self.symbol = symbol
         self.files = files; self.changed = changed; self.removed = removed
+        self.parent = parent; self.archived = archived; self.note = note; self.cover = cover
     }
 
     public init(from decoder: Decoder) throws {
@@ -88,18 +105,27 @@ public struct FileGroup: Codable, Identifiable, Equatable {
         files = (try? c.decode([UUID].self, forKey: .files)) ?? []
         changed = (try? c.decode(Date.self, forKey: .changed)) ?? .distantPast
         removed = (try? c.decode(Bool.self, forKey: .removed)) ?? false
+        parent = try? c.decode(UUID.self, forKey: .parent)
+        archived = (try? c.decode(Bool.self, forKey: .archived)) ?? false
+        note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        cover = try? c.decode(UUID.self, forKey: .cover)
     }
 }
 
 /// Everything the app keeps, in one file.
 public struct Library: Codable, Equatable {
-    public static let currentFormat = 1
+    /// 2 since 0.3 (pins, due dates, group notes, groups inside groups, saved searches, tag rules):
+    /// a 0.2 app reads a format-2 file as "newer" and never writes over the new parts.
+    public static let currentFormat = 2
     public var format: Int
     public var files: [FileRecord]
     public var groups: [FileGroup]
+    public var searches: [SavedSearch]
+    public var rules: [TagRule]
 
-    public init(format: Int = Library.currentFormat, files: [FileRecord] = [], groups: [FileGroup] = []) {
-        self.format = format; self.files = files; self.groups = groups
+    public init(format: Int = Library.currentFormat, files: [FileRecord] = [], groups: [FileGroup] = [],
+                searches: [SavedSearch] = [], rules: [TagRule] = []) {
+        self.format = format; self.files = files; self.groups = groups; self.searches = searches; self.rules = rules
     }
 
     public init(from decoder: Decoder) throws {
@@ -108,14 +134,29 @@ public struct Library: Codable, Equatable {
         // A record without a proper path would point at iCloud Drive itself: never keep one.
         files = ((try? c.decode([FileRecord].self, forKey: .files)) ?? []).filter { Rules.isSafePath($0.path) }
         groups = (try? c.decode([FileGroup].self, forKey: .groups)) ?? []
+        searches = (try? c.decode([SavedSearch].self, forKey: .searches)) ?? []
+        rules = (try? c.decode([TagRule].self, forKey: .rules)) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        // Written as the current format: what this app writes has every 0.3 part.
+        try c.encode(max(format, Library.currentFormat), forKey: .format)
+        try c.encode(files, forKey: .files)
+        try c.encode(groups, forKey: .groups)
+        try c.encode(searches, forKey: .searches)
+        try c.encode(rules, forKey: .rules)
     }
 
     // MARK: Reading
 
-    /// The groups to show: not removed, by name.
+    /// The groups to show: not removed, by name (archived ones included).
     public var liveGroups: [FileGroup] {
         groups.filter { !$0.removed }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
+
+    /// The groups in use: not removed, not archived, by name.
+    public var activeGroups: [FileGroup] { liveGroups.filter { !$0.archived } }
 
     public func record(forPath path: String) -> FileRecord? {
         files.first { $0.path == path && !$0.removed }
@@ -215,6 +256,7 @@ public struct Library: Codable, Equatable {
         if !stale.isEmpty {
             for i in files.indices where stale.contains(files[i].id) {
                 files[i].removed = true; files[i].note = ""; files[i].links = []; files[i].lastUsed = nil; files[i].changed = now
+                files[i].pinned = nil; files[i].due = nil
             }
             for g in groups.indices where groups[g].files.contains(where: stale.contains) {
                 groups[g].files.removeAll(where: stale.contains)
@@ -238,6 +280,7 @@ public struct Library: Codable, Equatable {
         guard !gone.isEmpty else { return }
         for i in files.indices where gone.contains(files[i].id) {
             files[i].removed = true; files[i].note = ""; files[i].links = []; files[i].lastUsed = nil; files[i].changed = now
+            files[i].pinned = nil; files[i].due = nil
         }
         for g in groups.indices where groups[g].files.contains(where: gone.contains) {
             groups[g].files.removeAll(where: gone.contains)
@@ -285,10 +328,21 @@ public struct Library: Codable, Equatable {
                 groups.append(theirs)
             }
         }
+        for theirs in other.searches {
+            if let i = searches.firstIndex(where: { $0.id == theirs.id }) {
+                if theirs.changed > searches[i].changed { searches[i] = theirs }
+            } else { searches.append(theirs) }
+        }
+        for theirs in other.rules {
+            if let i = rules.firstIndex(where: { $0.id == theirs.id }) {
+                if theirs.changed > rules[i].changed { rules[i] = theirs }
+            } else { rules.append(theirs) }
+        }
         if !remap.isEmpty {
             for g in groups.indices {
                 var seen = Set<UUID>()
                 groups[g].files = groups[g].files.map { remap[$0] ?? $0 }.filter { seen.insert($0).inserted }
+                if let c = groups[g].cover, let to = remap[c] { groups[g].cover = to }
             }
             remap = [:]
         }
@@ -297,9 +351,9 @@ public struct Library: Codable, Equatable {
     /// Ids that were folded into another record during a merge (not saved).
     private var remap: [UUID: UUID] = [:]
 
-    private enum CodingKeys: String, CodingKey { case format, files, groups }
+    private enum CodingKeys: String, CodingKey { case format, files, groups, searches, rules }
 
     public static func == (a: Library, b: Library) -> Bool {
-        a.format == b.format && a.files == b.files && a.groups == b.groups
+        a.format == b.format && a.files == b.files && a.groups == b.groups && a.searches == b.searches && a.rules == b.rules
     }
 }

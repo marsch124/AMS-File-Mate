@@ -16,6 +16,9 @@ final class DetailsDraft: ObservableObject, Identifiable {
     @Published var links: [FileLink]
     @Published var note: String
     @Published var message: String?
+    /// 0.3: the due date of one file.
+    @Published var due: Date?
+    let initialNote: String
     /// Groups made in this window; they go again on Cancel.
     var createdGroups: [UUID] = []
 
@@ -40,6 +43,8 @@ final class DetailsDraft: ObservableObject, Identifiable {
         initialLinks = record?.links ?? []
         links = initialLinks
         note = record?.note ?? ""
+        initialNote = record?.note ?? ""
+        due = record?.due
     }
 
     /// Cancel: a group made here and not saved goes again.
@@ -50,6 +55,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
 
     /// Writes everything. Says false when a tag could not be set (the reason is shown by the app).
     func save(to model: AppModel) -> Bool {
+        model.keepUndo(model.startUndo(single ? "Details" : "Details of \(paths.count) files", tagPaths: paths))
         let added = tags.filter { !initialTags.contains($0) }
         let removed = initialTags.filter { !tags.contains($0) }
         var ok = true
@@ -67,6 +73,8 @@ final class DetailsDraft: ObservableObject, Identifiable {
             if record != nil || !cleanNote.isEmpty || !links.isEmpty {
                 model.library.setNote(cleanNote, links: links, forPath: paths[0])
             }
+            if record?.due != due { model.library.setDue(due, path: paths[0]) }
+            model.writeFinderComment(paths[0], note: cleanNote, oldNote: initialNote.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         for p in paths {
             model.library.touch(path: p)
@@ -77,6 +85,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
                             links: links.filter { l in !initialLinks.contains { $0.kind == l.kind && $0.target == l.target } }.reversed())
         model.save()
         model.tick += 1
+        Reminders.shared.planAll(model)
         return ok
     }
 }
@@ -99,17 +108,18 @@ struct DetailsView: View {
     enum Field { case link, note }
 
     var body: some View {
+        let maxParts = max(200, ((NSScreen.main?.visibleFrame.height ?? 800) - 2 * PanelFrame<EmptyView>.margin - 16) - 150)
         VStack(alignment: .leading, spacing: 10) {
             header
-            row("tag.fill", Palette.tags, "Tags") { tagsPart }
-            row("square.stack.3d.up.fill", Palette.groups, "Groups") { groupsPart }
-            if draft.single {
-                row("link", Palette.links, "Links") { linksPart }
-                row("note.text", Palette.notes, "Note", key: "⌘N") { notePart }
-            } else {
-                Text("A tag or group you add goes on all \(draft.paths.count) files. Links and notes are for one file at a time.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // The parts scroll when the screen is too short; the header and the buttons always stay in sight.
+            ScrollView(.vertical) {
+                parts
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(GeometryReader { g in Color.clear.preference(key: PartsHeight.self, value: g.size.height) })
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: partsHeight == 0 ? nil : min(partsHeight, maxParts))
+            .onPreferenceChange(PartsHeight.self) { h in if abs(h - partsHeight) > 0.5 { partsHeight = h } }
             if let message = draft.message {
                 Text(message).font(.callout).foregroundStyle(Palette.remove).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("detailsMessage")
@@ -145,6 +155,36 @@ struct DetailsView: View {
 
     // MARK: Parts
 
+    @State private var partsHeight: CGFloat = 0
+
+    private var parts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            row("tag.fill", Palette.tags, "Tags") { tagsPart }
+            row("square.stack.3d.up.fill", Palette.groups, "Groups") { groupsPart }
+            if draft.single {
+                row("link", Palette.links, "Links") { linksPart }
+                row("note.text", Palette.notes, "Note", key: "⌘N") { notePart }
+                row("calendar.badge.clock", Palette.due, "Due") { DueRow(due: $draft.due) }
+                row("square.and.arrow.up", Palette.paragon, "Send") {
+                    HStack(spacing: 6) {
+                        Button { model.paragonTask(draft.paths[0]) } label: { chip("PARAGON task", "checkmark.circle", Palette.paragon, key: "⇧⌘P") }
+                            .buttonStyle(.plain).focusable(false)
+                            .keyboardShortcut("p", modifiers: [.command, .shift])
+                            .help("Puts a task in PARAGON's Inbox with a link back to this file.")
+                            .accessibilityIdentifier("paragonTask")
+                        Button { model.copyLink(draft.paths[0]) } label: { chip("Copy link", "link", Palette.links, key: "⇧⌘C") }
+                            .buttonStyle(.plain).focusable(false)
+                            .keyboardShortcut("c", modifiers: [.command, .shift])
+                            .help("A link that opens this file in File Mate. Paste it anywhere.")
+                    }
+                }
+            } else {
+                Text("A tag or group you add goes on all \(draft.paths.count) files. Links and notes are for one file at a time.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             if draft.single {
@@ -178,6 +218,20 @@ struct DetailsView: View {
             }
             Spacer(minLength: 0)
         }
+    }
+
+    /// A small capsule button with a symbol, words and its key in grey.
+    private func chip(_ title: String, _ symbol: String, _ colour: Color, key: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+            Text(title)
+            KeyHint(key: key).foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .foregroundStyle(colour)
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(Capsule().fill(colour.opacity(0.12)))
+        .contentShape(Capsule())
     }
 
     /// "+ Tag ⌘T": a small button in the part's colour with its key in grey.
@@ -246,12 +300,37 @@ struct DetailsView: View {
                         .environmentObject(model)
                     }
             }
+            if draft.single {
+                let folder = Rules.parent(of: draft.paths[0])
+                let inFolder = model.tagIndex.reduce(into: [String: Int]()) { out, item in
+                    let n = item.value.filter { $0 != draft.paths[0] && Rules.parent(of: $0) == folder }.count
+                    if n > 0 { out[item.key] = n }
+                }
+                let ideas = TagWork.suggestions(forPath: draft.paths[0], known: model.allTags.map(\.name), tagsInFolder: inFolder, has: draft.tags)
+                if !ideas.isEmpty {
+                    Flow(spacing: 4) {
+                        Text("Suggested").font(.caption).foregroundStyle(.secondary).padding(.vertical, 3)
+                        ForEach(ideas, id: \.self) { name in
+                            let c = Palette.tag(name: name, colour: model.tagColours[name] ?? .none)
+                            Button { toggleTag(name) } label: {
+                                HStack(spacing: 3) { Image(systemName: "plus").font(.system(size: 9, weight: .bold)); Text(name).font(.caption) }
+                                    .padding(.horizontal, 7).padding(.vertical, 3).foregroundStyle(c)
+                                    .overlay(Capsule().stroke(c.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [2, 2])))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain).focusable(false)
+                            .help("Suggested from the file's name and folder. Click to add it.")
+                            .accessibilityIdentifier("suggestTag-\(name)")
+                        }
+                    }
+                }
+            }
             let recent = recents.tags
             if !recent.isEmpty {
                 lastUsed(recent, modifiers: [.command, .option], keyWords: "⌥⌘",
                          name: { $0 },
                          colour: { Palette.tag(name: $0, colour: model.tagColours[$0] ?? .none) },
-                         hollow: { (model.tagColours[$0] ?? .none) == .none },
+                         hollow: { (model.tagColours[$0] ?? TagColour.none) == .none },
                          isOn: { t in draft.tags.contains { $0.lowercased() == t.lowercased() } },
                          toggle: toggleTag, id: "recentTag")
             }
@@ -286,7 +365,7 @@ struct DetailsView: View {
                     .accessibilityIdentifier("addGroup")
                     .popover(isPresented: $pickingGroup, arrowEdge: .bottom) {
                         PickList(title: "Groups", colour: Palette.groups, prompt: "Find or make a group",
-                                 items: model.library.liveGroups.map { PickList.Item(id: $0.id.uuidString, name: $0.name, colour: Palette.colour(named: $0.colour), hollow: false, symbol: $0.symbol) },
+                                 items: model.library.activeGroups.map { PickList.Item(id: $0.id.uuidString, name: model.library.trail(of: $0.id).map(\.name).joined(separator: " › "), colour: Palette.colour(named: $0.colour), hollow: false, symbol: $0.symbol) },
                                  isOn: { id in UUID(uuidString: id).map(draft.groups.contains) ?? false },
                                  toggle: { id in if let u = UUID(uuidString: id) { toggleGroup(u) } },
                                  make: makeGroup,
@@ -346,7 +425,7 @@ struct DetailsView: View {
                              }
                          }, id: "recentLink")
             }
-            ForEach(draft.links) { link in
+            ForEach(Array(draft.links.enumerated()), id: \.element.id) { i, link in
                 HStack(spacing: 6) {
                     Image(systemName: LinkLook.symbol(link.kind)).foregroundStyle(Palette.links).frame(width: 16)
                     Text(link.title).lineLimit(1)
@@ -354,13 +433,39 @@ struct DetailsView: View {
                         Text("Not found").font(.caption).foregroundStyle(Palette.remove)
                     }
                     Spacer(minLength: 4)
-                    Button { openLink(link) } label: { Label("Open", systemImage: "arrow.up.forward").labelStyle(.titleAndIcon) }
-                        .buttonStyle(.borderedProminent).tint(Palette.open).controlSize(.small).focusEffectDisabled()
-                        .accessibilityIdentifier("linkOpen")
-                    Button("Remove") { draft.links.removeAll { $0.id == link.id } }.controlSize(.small).foregroundStyle(Palette.remove)
+                    Button { openLink(link) } label: {
+                        HStack(spacing: 3) { Image(systemName: "arrow.up.forward"); Text("Open"); if i < 5 { KeyHint(key: "⇧⌘\(i + 1)") } }
+                    }
+                    .buttonStyle(.borderedProminent).tint(Palette.open).controlSize(.small).focusEffectDisabled()
+                    .keyboardShortcut(i < 5 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [.command, .shift]) : nil)
+                    .accessibilityIdentifier("linkOpen")
+                    Button { draft.links.removeAll { $0.id == link.id } } label: {
+                        HStack(spacing: 3) { Text("Remove"); if i < 5 { KeyHint(key: "⇧⌥⌘\(i + 1)") } }
+                    }
+                    .controlSize(.small).foregroundStyle(Palette.remove)
+                    .keyboardShortcut(i < 5 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [.command, .shift, .option]) : nil)
+                    .accessibilityIdentifier("linkRemove")
                 }
                 .padding(.horizontal, 4).padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Palette.links.opacity(justAdded == link.id ? 0.18 : 0)))
+            }
+            let from = model.library.linkedFrom(draft.paths[0])
+            if !from.isEmpty {
+                Text("Linked from").font(.caption.weight(.semibold)).foregroundStyle(Palette.links).padding(.top, 2)
+                ForEach(from) { other in
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.uturn.left").foregroundStyle(Palette.links).frame(width: 16)
+                            .help("This file links here").accessibilityLabel("Links here")
+                        Text(other.name).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Button {
+                            if let problem = LinkLook.open(FileLink(kind: .file, target: other.path, title: other.name), model: model) { draft.message = problem }
+                        } label: { Label("Open", systemImage: "arrow.up.forward").labelStyle(.titleAndIcon) }
+                        .buttonStyle(.borderedProminent).tint(Palette.open).controlSize(.small).focusEffectDisabled()
+                    }
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("linkedFrom-\(other.name)")
+                }
             }
         }
     }
@@ -385,6 +490,10 @@ struct DetailsView: View {
                 Text("Or").font(.callout).foregroundStyle(.secondary).frame(width: 62, alignment: .trailing)
                 Button { pickLink(folder: false) } label: { Label("A file…", systemImage: "doc") }.controlSize(.small)
                 Button { pickLink(folder: true) } label: { Label("A folder…", systemImage: "folder") }.controlSize(.small)
+                Button { fromSafari() } label: { KeyLabel(title: "Safari page", symbol: "safari", key: "⌥⌘S") }.controlSize(.small)
+                    .keyboardShortcut("s", modifiers: [.command, .option]).accessibilityIdentifier("linkSafari")
+                Button { fromMail() } label: { Label("A mail", systemImage: "envelope") }.controlSize(.small)
+                    .help("Adds a mail link you copied (from Mail Companion or Mail).").accessibilityIdentifier("linkMail")
                 Spacer(minLength: 4)
                 Button("Cancel") { addingLink = false; linkAddress = ""; linkName = "" }.controlSize(.small)
                 Button { _ = addTypedLink() } label: { HStack(spacing: 3) { Text("Add"); KeyHint(key: "↩") } }
@@ -392,11 +501,34 @@ struct DetailsView: View {
                     .disabled(linkAddress.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("linkAdd")
             }
-            Text("In PARAGON, copy the link of a note or task and paste it as the address.").font(.caption).foregroundStyle(.secondary)
+            Text("Safari page: the page open in Safari, in one click. In PARAGON, copy the link of a note or task and paste it as the address.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(7)
         .background(RoundedRectangle(cornerRadius: 8).fill(Palette.links.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Palette.links.opacity(0.35)))
+    }
+
+    private func fromSafari() {
+        let got = model.safariLink()
+        guard let link = got.link else { draft.message = got.problem; return }
+        addLink(link)
+    }
+
+    private func fromMail() {
+        guard let text = NSPasteboard.general.string(forType: .string), let link = AppLinks.mailLink(from: text) else {
+            draft.message = "First copy a mail's link: in PARAGON, right-click \"Open the mail\" on a task from Mail Companion and choose Copy Link. Then press A mail again."
+            return
+        }
+        addLink(link)
+    }
+
+    private func addLink(_ link: FileLink) {
+        if draft.links.contains(where: { $0.kind == link.kind && $0.target == link.target }) { draft.message = "This link is already there."; return }
+        draft.links.insert(link, at: 0)
+        linkAddress = ""; linkName = ""; addingLink = false
+        draft.message = nil
+        flash(link.id)
     }
 
     private func flash(_ id: UUID) {
@@ -443,15 +575,36 @@ struct DetailsView: View {
     }
 
     private var notePart: some View {
-        TextEditor(text: $draft.note)
-            .font(.body)
-            .focused($focus, equals: .note)
-            .frame(minHeight: 54, maxHeight: 120)
-            .scrollContentBackground(.hidden)
-            .padding(4)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
-            .accessibilityIdentifier("noteField")
+        VStack(alignment: .leading, spacing: 4) {
+            TextEditor(text: $draft.note)
+                .font(.body)
+                .focused($focus, equals: .note)
+                .frame(height: 72)
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+                .accessibilityIdentifier("noteField")
+            ChecklistView(note: draft.note, colour: Palette.notes) { line in draft.note = Checklist.toggled(draft.note, line: line) }
+            HStack(spacing: 6) {
+                Button { draft.note = Checklist.adding(to: draft.note); focus = .note } label: { KeyLabel(title: "Tick box", symbol: "checkmark.square", key: "⌘K") }
+                    .keyboardShortcut("k", modifiers: .command).accessibilityIdentifier("addTick")
+                Button { dictate() } label: { KeyLabel(title: "Dictate", symbol: "mic.fill", key: "⇧⌘D") }
+                    .keyboardShortcut("d", modifiers: [.command, .shift]).accessibilityIdentifier("dictate")
+                Spacer(minLength: 0)
+            }
+            .controlSize(.small)
+            Text("↩ new line · ⌘↩ saves · esc cancels." + (UserDefaults.standard.object(forKey: "noteInFinder") as? Bool ?? true ? " The note also goes into Finder's comment (Get Info)." : ""))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Writes in the note by voice: the Mac's own dictation, started in the note box.
+    private func dictate() {
+        focus = .note
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+        }
     }
 }
 
@@ -679,4 +832,9 @@ enum Icons {
         if entry.exists { byType[key] = image }
         return image
     }
+}
+
+struct PartsHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
