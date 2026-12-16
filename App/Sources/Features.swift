@@ -702,11 +702,14 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 var parts: [String] = []
                 if inbox > 0 { parts.append(inbox == 1 ? "1 new file in Downloads" : "\(inbox) new files in Downloads") }
                 if untagged > 0 { parts.append(untagged == 1 ? "1 recent file without a tag" : "\(untagged) recent files without a tag") }
-                content.body = parts.isEmpty ? "All tidy: nothing waiting. Well done." : parts.joined(separator: " and ") + "."
+                // It repeats every week by itself, even when the app stays closed; the counts are from when the app last looked
+                // (it plans again on every start and every hour while open), so the words say so.
+                content.body = parts.isEmpty ? "See what is new in your Inbox and which recent files have no tag yet."
+                    : "When AMS File Mate last looked: " + parts.joined(separator: " and ") + "."
                 content.userInfo = ["page": "inbox"]
                 var when = DateComponents()
                 when.weekday = Self.tidyDay; when.hour = Self.tidyHour; when.minute = 0
-                centre.add(UNNotificationRequest(identifier: "tidy", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+                centre.add(UNNotificationRequest(identifier: "tidy", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
             }
         }
     }

@@ -74,13 +74,21 @@ extension AppModel {
     // MARK: Tag everything inside a folder
 
     /// Puts a tag on every file inside a folder and the folders in it (at most 3,000), in the background.
+    /// Finds the files, writes the tag and reads it back all off the main thread, so the window never pauses;
+    /// the window line counts along. One Undo step at the end.
     func tagEverything(inside folder: String, tag: String) {
         let base = url(folder)
         let root = self.root
+        let colours = tagColours
         let place = folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent
-        say("Tagging the files in \(place)…")
+        // One run at a time: a second one would write the same files and keep a useless Undo.
+        guard !tagging else { say("Still tagging the files of another folder. Try again when it is done.", error: true); return }
+        tagging = true
+        say("Looking for the files in \(place)…")
         Task.detached(priority: .userInitiated) {
-            var missing: [String] = []
+            // The window line clears itself after 3 seconds, so it is said again about every second.
+            var lastSaid = Date()
+            var missing: [(rel: String, url: URL, before: [String])] = []
             var capped = false
             if let e = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
                                                       options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
@@ -90,22 +98,62 @@ extension AppModel {
                     if v?.isDirectory == true && v?.isPackage != true { continue }
                     seen += 1; if seen > 3000 { capped = true; break }
                     guard let rel = Rules.relativePath(of: u, root: root), !rel.isEmpty, !rel.hasPrefix(AppModel.ownFolder + "/") else { continue }
-                    if !FileTags.read(u).contains(where: { $0.name.lowercased() == tag.lowercased() }) { missing.append(rel) }
+                    let now = FileTags.read(u).map(\.name)
+                    if !now.contains(where: { $0.lowercased() == tag.lowercased() }) { missing.append((rel, u, now)) }
+                    if Date().timeIntervalSince(lastSaid) > 1 {
+                        lastSaid = Date()
+                        let n = seen
+                        await MainActor.run { self.say("Looking for the files in \(place)… \(n.formatted()) so far") }
+                    }
                 }
             }
-            let found = missing
-            let cut = capped
-            await MainActor.run {
-                let step = self.startUndo("Tag everything", tagPaths: found)
-                var done = 0
-                for p in found {
-                    var names = self.tags(of: p).map(\.name)
-                    if !names.contains(where: { $0.lowercased() == tag.lowercased() }) { names.append(tag); if self.setTags(names, on: p) { done += 1 } }
+            // The writes: here, not on the main thread.
+            var done: [(rel: String, before: [String], after: [FinderTag])] = []
+            var failed = 0
+            let total = missing.count
+            for (i, file) in missing.enumerated() {
+                if Date().timeIntervalSince(lastSaid) > 1 && i + 1 < total {
+                    lastSaid = Date()
+                    let n = i + 1
+                    await MainActor.run { self.say("Tagging the files in \(place)… \(n.formatted()) of \(total.formatted())") }
                 }
-                if done > 0 { self.keepUndo(step); self.save() }
+                // Read again right before writing: a tag put on in the meantime (here or in Finder) stays, and Undo knows it.
+                let before = FileTags.read(file.url).map(\.name)
+                if before.contains(where: { $0.lowercased() == tag.lowercased() }) { continue }
+                do {
+                    try FileTags.write(before + [tag], to: file.url, colours: colours)
+                    done.append((file.rel, before, FileTags.read(file.url)))
+                } catch { failed += 1 }
+            }
+            let written = done
+            let cut = capped
+            let bad = failed
+            await MainActor.run {
+                self.tagging = false
+                if !written.isEmpty {
+                    let step = self.startUndo("Tag everything")
+                    for f in written {
+                        step.tags[f.rel] = f.before
+                        self.tagCache[f.rel] = nil   // read fresh next time: a change made in the app meanwhile wins
+                        for t in f.after {
+                            if self.tagIndex[t.name]?.contains(f.rel) != true { self.tagIndex[t.name, default: []].append(f.rel) }
+                            if t.colour != .none || self.tagColours[t.name] == nil { self.tagColours[t.name] = t.colour }
+                        }
+                    }
+                    self.keepUndo(step); self.save()
+                }
                 Recents.shared.used(tags: [tag])
                 self.tick += 1
-                self.say("\(done) files in \(place) now have the tag \(tag)" + (cut ? ". Only the first 3,000 files were looked at." : "."), undo: done > 0)
+                let n = written.count
+                if n == 0 && bad == 0 {
+                    self.say("Nothing to tag: every file in \(place) has the tag \(tag) already" + (cut ? " (only the first 3,000 files were looked at)." : "."))
+                    return
+                }
+                var words = "\(n.formatted()) \(n == 1 ? "file" : "files") in \(place) now \(n == 1 ? "has" : "have") the tag \(tag)"
+                if n == 0 { words = "Could not tag the \(bad.formatted()) files in \(place)" }
+                else if bad > 0 { words += ". \(bad.formatted()) could not be changed" }
+                if cut { words += ". Only the first 3,000 files were looked at" }
+                self.say(words + ".", error: bad > 0 && n == 0, undo: n > 0)
             }
         }
     }

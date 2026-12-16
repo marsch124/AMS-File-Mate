@@ -92,7 +92,7 @@ enum GuideData {
             GuideLine(5, "Files from the last 30 days, newest first."),
             GuideLine("Desktop beside a file: it is on the Desktop, the second Inbox (Settings › Inbox)."),
             GuideLine("Settings › Screenshots: new screenshots get the date in their name and the tag Screenshot."),
-            GuideLine("Once a week the Mac reminds you to tidy, with the count. Settings sets the day and time, or switches it off."),
+            GuideLine("Once a week the Mac reminds you to tidy, with the count, even when the app is closed. Settings sets the day and time, or switches it off."),
         ], marks: [(1, 0.19, 0.229), (2, 0.66, 0.229), (3, 0.92, 0.165), (4, 0.125, 0.395), (5, 0.19, 0.30), (6, 0.76, 0.39)]),
         GuidePart(title: "Tags", symbol: "tag.fill", colour: Palette.tags, picture: "guide-tag", lines: [
             GuideLine(1, "Tags that look the same (Kitchen and kitchen): Join puts them together as one; Not the same leaves them."),
@@ -196,6 +196,15 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.4.3", date: "16 December 2026", sections: [
+            (heading: "Fixed", items: [
+                "The weekly tidy reminder now comes every week by itself, on your day and hour, even when AMS File Mate has not been opened that week. Before, it was only planned one week ahead, so it skipped a week whenever the app stayed closed.",
+                "Its words now say \"When AMS File Mate last looked:\" before the counts, because the counts are from the last time the app looked. With nothing waiting it says: see what is new in your Inbox and which recent files have no tag yet.",
+                "Tag everything inside a folder no longer pauses the window. The tags are written in the background; the line at the bottom of the window counts along (for example 300 of 1,200), and at the end it says how many files have the tag, and how many could not be changed.",
+                "It is still one step: ⌘Z takes all of it back. A tag put on one of those files while it runs is kept, and ⌘Z keeps it too.",
+                "One folder at a time: starting a second one while the first runs says so. When every file has the tag already, the line says Nothing to tag.",
+            ]),
+        ]),
         Release(version: "0.4.2", date: "16 December 2026", sections: [
             (heading: "New", items: [
                 "Finder's right-click item File Mate: tag set or group… now has your groups too, under \"Put in a group\", each with its picture in its colour. One click puts the files in that group; nothing is moved.",

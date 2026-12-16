@@ -329,8 +329,10 @@ are planned again when the app starts, comes to the front, and after every save.
 except those kept. Put away (⇧⌘M) asks for a folder of iCloud Drive (a folder outside is refused), moves the files
 (a file whose name already exists in that folder is not moved, and the line says so), records Undo, remembers the folder, then opens Details of the first moved file. "Put
 away in a recent folder" lists the last folders. Keep in Downloads (⌥⌘K) hides them from the Inbox. The side list shows
-the count. Weekly tidy reminder (`tidy`): one notification at the chosen day and hour with the count, planned again each
-time the app comes to the front and every hour; nothing when the Inbox is empty.
+the count. Weekly tidy reminder (`tidy`): one repeating notification (since 0.4.3: `repeats: true`, so it comes every week even
+when the app stays closed) at the chosen day and hour, planned again each time the app comes to the front and every
+hour. Words: "When AMS File Mate last looked: N new files in Downloads and M recent files without a tag." — with
+nothing waiting: "See what is new in your Inbox and which recent files have no tag yet."
 
 **Tags**: Suggested in Details = known tags whose name is a whole word of the file's path (a tag of several words: the
 whole tag in the path), then the tags most used on other files of the same folder; never one the file has; at most 5;
@@ -411,6 +413,14 @@ folders).
 - Tests: `swift test --package-path Core` (rules, joining two Macs, storage, tags on a real temporary file; since 0.2
   `PicksTests`: latest 5, a tag's stable colour, what Rename selects, filtering by typing).
 
+## Added in 0.4.3
+
+- Weekly tidy reminder repeats by itself (see Inbox); its words name the counts as "when AMS File Mate last looked".
+- Tag everything inside: tag writes off the main thread, progress in the window line, one run at a time, one Undo step (see Tags).
+- Known: ⌘Z after a very big run still puts the tags back on the main thread (a short pause); an Undo-able action done
+  while the run goes is replaced by the run's own Undo step (only the last action can be undone).
+- No Core rule changed, so no new test.
+
 ## Added in 0.4.2
 
 **Finder right-click "File Mate: tag set or group…"** (the 0.4.1 Service renamed; `NSMessage` stays `tagSetFileMate`).
@@ -468,7 +478,14 @@ counts as one file, at most 3,000 (the line says so), sorted by path.
 
 **Tag everything inside** (right-click a folder): sheet with a tag box and Pick a tag; "Tag them" (↩) / Cancel (Esc).
 Every file in the folder and its folders (at most 3,000, hidden files and the app's own folder left out) gets the
-tag, in the background; one Undo step; the tag goes to Last used.
+tag, in the background; one Undo step; the tag goes to Last used. Since 0.4.3 the tag writes (`FileTags.write`, with the
+colours as they were at the start) also run in the background; the window line says "Tagging the files
+in X… n of N" (said again about every second, also while looking: "Looking for the files in X… n so far", because
+the line clears after 3 s); each file's tags are read again right before its write (a tag added meanwhile stays and
+is what Undo puts back); one run at a time (`tagging`; a second start says "Still tagging…"); none to change → "Nothing
+to tag: every file in X has the tag T already"; at the end `tagCache`, `tagIndex` and `tagColours` are brought up to date on the main thread from the
+tags read back, the Undo step holds each file's tags from before, and the line says how many have the tag and how many
+could not be changed.
 
 **Tag sets** (`TagSet`, colour coral, mark `tag.circle`): Tags page › Tag sets › New set; sheet with name, tags (type or
 Pick; pills with a cross), an optional group, Remove this set, Cancel/Save. In Details and the Finder panel a "Tag sets"

@@ -94,6 +94,8 @@ final class AppModel: ObservableObject {
     var screenshotsRunning = false
 
     var tagCache: [String: [FinderTag]] = [:]
+    /// 0.4.3: "Tag everything inside" is running (one at a time).
+    var tagging = false
     private var searchTask: Task<Void, Never>?
 
     init() {
