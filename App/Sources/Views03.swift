@@ -171,6 +171,7 @@ struct InboxPage: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var recents = Recents.shared
     @State private var selection = Set<String>()
+    @ObservedObject private var ui05 = Inbox05UI.shared
 
     var body: some View {
         let items = model.inbox
@@ -180,6 +181,7 @@ struct InboxPage: View {
                         subtitle: items.isEmpty ? "Nothing new in \(places). All tidy." : "\(items.count) new in \(places) in the last 30 days. Put each away in a folder of iCloud Drive, then tag it.") {
                 Button { model.readInbox() } label: { KeyLabel(title: "Look again", symbol: "arrow.clockwise", key: "⌘R") }
                     .keyboardShortcut("r", modifiers: .command)
+                PutAwayRulesButton05()
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
             Group {
@@ -253,6 +255,7 @@ struct InboxPage: View {
                     let picked = items.filter { ids.contains($0.id) }
                     Button("Put away…") { choose(picked) }
                     Button("Quick Look") { QuickLook.shared.show(picked.map(\.url)) }
+                    Inbox05Menu(picked: picked)
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(picked.map(\.url)) }
                     Button(hasDesktop ? "Keep where it is" : "Keep in Downloads") { model.keepInDownloads(picked) }
                 } primaryAction: { ids in
@@ -268,9 +271,10 @@ struct InboxPage: View {
             if model.isDemo, selection.isEmpty, let first = model.inbox.first { selection = [first.id] }
         }
         .accessibilityIdentifier("inboxPage")
+        .inbox05Sheets()
     }
 
-    private var hasDesktop: Bool { AppModel.inboxDesktop || model.isDemo }
+    private var hasDesktop: Bool { AppModel.inboxDesktop || model.isDemo || !AppModel.inboxExtras05.isEmpty }
     private var places: String { hasDesktop ? "Downloads and on the Desktop" : "Downloads" }
 
     private func choose(_ items: [InboxItem]) {

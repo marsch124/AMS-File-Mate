@@ -469,6 +469,7 @@ extension AppModel {
         let since = Date().addingTimeInterval(-30 * 86400)
         var places: [(URL, String)] = [(downloadsFolder, "Downloads")]
         if Self.inboxDesktop || isDemo { places.append((desktopFolder, "Desktop")) }
+        places += inboxExtraPlaces05()
         var out: [InboxItem] = []
         for (folder, place) in places {
             let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.addedToDirectoryDateKey, .creationDateKey],
@@ -482,6 +483,7 @@ extension AppModel {
             }
         }
         inbox = out.sorted { $0.added > $1.added }
+        applyPutAwayRules05()
     }
 
     /// Leaves files in Downloads and takes them off the Inbox.
