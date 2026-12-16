@@ -43,5 +43,25 @@
 	<string>AMS File Mate shows the files of your iCloud Drive, which can include Documents.</string>
 	<key>NSFileProviderDomainUsageDescription</key>
 	<string>AMS File Mate shows the files of your iCloud Drive and keeps its groups, notes and links there.</string>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>File Mate…  ⌃⌥G</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>openFileMate</string>
+			<key>NSPortName</key>
+			<string>AMS File Mate</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

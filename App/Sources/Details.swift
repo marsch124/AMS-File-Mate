@@ -10,6 +10,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
     let paths: [String]
     let initialTags: [String]
     let initialGroups: Set<UUID>
+    let initialLinks: [FileLink]
     @Published var tags: [String]
     @Published var groups: Set<UUID>
     @Published var links: [FileLink]
@@ -36,7 +37,8 @@ final class DetailsDraft: ObservableObject, Identifiable {
         tags = initialTags
         groups = initialGroups
         let record = paths.count == 1 ? model.library.record(forPath: paths[0]) : nil
-        links = record?.links ?? []
+        initialLinks = record?.links ?? []
+        links = initialLinks
         note = record?.note ?? ""
     }
 
@@ -70,6 +72,9 @@ final class DetailsDraft: ObservableObject, Identifiable {
             model.library.touch(path: p)
             model.remember(p)
         }
+        // The latest used, for the one-click chips.
+        Recents.shared.used(tags: added, groups: Array(groups.subtracting(initialGroups)),
+                            links: links.filter { l in !initialLinks.contains { $0.kind == l.kind && $0.target == l.target } }.reversed())
         model.save()
         model.tick += 1
         return ok
@@ -81,17 +86,17 @@ final class DetailsDraft: ObservableObject, Identifiable {
 struct DetailsView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var draft: DetailsDraft
+    @ObservedObject private var recents = Recents.shared
     let close: () -> Void
 
-    @State private var newTag = ""
-    @State private var addingTag = false
-    @State private var newGroup = ""
-    @State private var addingGroup = false
+    @State private var pickingTag = false
+    @State private var pickingGroup = false
     @State private var addingLink = false
     @State private var linkAddress = ""
     @State private var linkName = ""
+    @State private var justAdded: UUID?
     @FocusState private var focus: Field?
-    enum Field { case tag, group, link, note }
+    enum Field { case link, note }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -100,7 +105,7 @@ struct DetailsView: View {
             row("square.stack.3d.up.fill", Palette.groups, "Groups") { groupsPart }
             if draft.single {
                 row("link", Palette.links, "Links") { linksPart }
-                row("note.text", Palette.notes, "Note") { notePart }
+                row("note.text", Palette.notes, "Note", key: "⌘N") { notePart }
             } else {
                 Text("A tag or group you add goes on all \(draft.paths.count) files. Links and notes are for one file at a time.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -125,12 +130,14 @@ struct DetailsView: View {
             .controlSize(.large)
         }
         .padding(14)
+        .background(
+            // ⌘N: write in the note.
+            Button("") { if draft.single { focus = .note } }.keyboardShortcut("n", modifiers: .command).opacity(0).accessibilityHidden(true)
+        )
         .accessibilityIdentifier("detailsView")
     }
 
     private func save() {
-        if !commitTypedTag() { return }
-        commitTypedGroup()
         if addingLink, !linkAddress.trimmingCharacters(in: .whitespaces).isEmpty, !addTypedLink() { return }
         draft.createdGroups = []
         if draft.save(to: model) { close() } else { draft.message = "Some tags could not be set. The rest is saved." }
@@ -141,7 +148,7 @@ struct DetailsView: View {
     private var header: some View {
         HStack(spacing: 10) {
             if draft.single {
-                Image(nsImage: Icons.icon(for: model.entry(draft.paths[0]), model: model)).resizable().frame(width: 32, height: 32)
+                Thumb(entry: model.entry(draft.paths[0]), size: 48)
                 VStack(alignment: .leading, spacing: 1) {
                     Text((draft.paths[0] as NSString).lastPathComponent).font(.headline).lineLimit(2)
                     Text(placeWords(Rules.parent(of: draft.paths[0]))).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -158,14 +165,62 @@ struct DetailsView: View {
         }
     }
 
-    private func row<Content: View>(_ symbol: String, _ colour: Color, _ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func row<Content: View>(_ symbol: String, _ colour: Color, _ title: String, key: String? = nil,
+                                    @ViewBuilder content: () -> Content) -> some View {
         HStack(alignment: .top, spacing: 8) {
             ColourSquare(symbol: symbol, colour: colour, size: 26)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(colour)
+                HStack(spacing: 4) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(colour)
+                    if let key { KeyHint(key: key).foregroundStyle(.secondary) }
+                }
                 content()
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    /// "+ Tag ⌘T": a small button in the part's colour with its key in grey.
+    private func addButton(_ title: String, _ colour: Color, key: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "plus").fontWeight(.semibold)
+            Text(title)
+            KeyHint(key: key).foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .foregroundStyle(colour)
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(Capsule().stroke(colour.opacity(0.5)))
+        .contentShape(Capsule())
+    }
+
+    /// The latest used, as one-click chips: "Last used" and up to five, each with its key.
+    private func lastUsed<Item>(_ items: [Item], modifiers: EventModifiers, keyWords: String,
+                                name: @escaping (Item) -> String, colour: @escaping (Item) -> Color, hollow: @escaping (Item) -> Bool,
+                                isOn: @escaping (Item) -> Bool, toggle: @escaping (Item) -> Void, id: String) -> some View {
+        Flow(spacing: 4) {
+            Text("Last used").font(.caption).foregroundStyle(.secondary).padding(.vertical, 3)
+            ForEach(Array(items.prefix(Recents.limit).enumerated()), id: \.offset) { i, item in
+                let on = isOn(item)
+                let c = colour(item)
+                Button { toggle(item) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: on ? "checkmark" : "plus").font(.system(size: 9, weight: .bold))
+                        Text(name(item)).font(.caption).lineLimit(1)
+                        KeyHint(key: keyWords + "\(i + 1)").foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .foregroundStyle(on ? Color.primary : c)
+                    .background(Capsule().fill(c.opacity(on ? 0.28 : 0.0)))
+                    .overlay(Capsule().stroke(c.opacity(on ? 0.0 : 0.6), style: StrokeStyle(lineWidth: 1, dash: hollow(item) ? [3, 2] : [])))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: modifiers)
+                .help(on ? "On this file. Click to take it off." : "Click to add it.")
+                .accessibilityIdentifier("\(id)-\(i + 1)")
+            }
         }
     }
 
@@ -173,50 +228,48 @@ struct DetailsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Flow(spacing: 4) {
                 ForEach(draft.tags, id: \.self) { name in
-                    Pill(text: name, colour: Palette.tag(model.tagColours[name] ?? .none), dot: true) {
+                    Pill.tag(name, model.tagColours[name] ?? .none) {
                         draft.tags.removeAll { $0 == name }
                     }
                 }
-                Menu {
-                    let free = model.offeredTags.filter { t in !draft.tags.contains(where: { $0.lowercased() == t.name.lowercased() }) }
-                    ForEach(free, id: \.name) { tag in
-                        Button(tag.name) { draft.tags.append(tag.name) }
+                Button { pickingTag = true } label: { addButton("Tag", Palette.tags, key: "⌘T") }
+                    .buttonStyle(.plain).focusable(false)
+                    .keyboardShortcut("t", modifiers: .command)
+                    .accessibilityIdentifier("addTag")
+                    .popover(isPresented: $pickingTag, arrowEdge: .bottom) {
+                        PickList(title: "Tags", colour: Palette.tags, prompt: "Find or make a tag",
+                                 items: model.offeredTags.map { PickList.Item(id: $0.name, name: $0.name, colour: Palette.tag(name: $0.name, colour: $0.colour), hollow: $0.colour == .none) },
+                                 isOn: { id in draft.tags.contains { $0.lowercased() == id.lowercased() } },
+                                 toggle: toggleTag,
+                                 make: makeTag,
+                                 makeWords: "New tag")
+                        .environmentObject(model)
                     }
-                    if !free.isEmpty { Divider() }
-                    Button("New tag…") { addingTag = true; focus = .tag }
-                } label: {
-                    Label("Tag", systemImage: "plus")
-                }
-                .menuStyle(.borderlessButton).fixedSize().focusEffectDisabled()
-                .foregroundStyle(Palette.tags)
-                .accessibilityIdentifier("addTag")
             }
-            if addingTag {
-                HStack(spacing: 6) {
-                    TextField("New tag name", text: $newTag).textFieldStyle(.roundedBorder).focused($focus, equals: .tag)
-                        .onSubmit { commitTypedTag() }
-                        .accessibilityIdentifier("newTagField")
-                    Button("Add") { commitTypedTag() }.buttonStyle(.borderedProminent).tint(Palette.tags)
-                }
-                Text("A new tag has no colour yet. Give it one in Finder; it then shows here too.").font(.caption).foregroundStyle(.secondary)
+            let recent = recents.tags
+            if !recent.isEmpty {
+                lastUsed(recent, modifiers: [.command, .option], keyWords: "⌥⌘",
+                         name: { $0 },
+                         colour: { Palette.tag(name: $0, colour: model.tagColours[$0] ?? .none) },
+                         hollow: { (model.tagColours[$0] ?? .none) == .none },
+                         isOn: { t in draft.tags.contains { $0.lowercased() == t.lowercased() } },
+                         toggle: toggleTag, id: "recentTag")
             }
         }
     }
 
-    @discardableResult
-    private func commitTypedTag() -> Bool {
-        let name = newTag.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard addingTag, !name.isEmpty else { return true }
-        if let problem = FileTags.nameProblem(name) { draft.message = problem; return false }
-        if !draft.tags.contains(where: { $0.lowercased() == name.lowercased() }) {
-            // Use the spelling of a tag that is already there.
-            let known = model.offeredTags.first { $0.name.lowercased() == name.lowercased() }?.name
-            draft.tags.append(known ?? name)
-        }
-        newTag = ""
-        addingTag = false
+    private func toggleTag(_ name: String) {
+        if let i = draft.tags.firstIndex(where: { $0.lowercased() == name.lowercased() }) { draft.tags.remove(at: i) } else { draft.tags.append(name) }
+    }
+
+    /// A typed tag: an existing one with that name, else a new one. Says why not, or nil.
+    private func makeTag(_ typed: String) -> String? {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let problem = FileTags.nameProblem(name) { return problem }
+        let known = model.offeredTags.first { $0.name.lowercased() == name.lowercased() }?.name
+        if !draft.tags.contains(where: { $0.lowercased() == name.lowercased() }) { draft.tags.append(known ?? name) }
         draft.message = nil
-        return true
+        return nil
     }
 
     private var groupsPart: some View {
@@ -227,33 +280,36 @@ struct DetailsView: View {
                         draft.groups.remove(group.id)
                     }
                 }
-                Menu {
-                    let free = model.library.liveGroups.filter { !draft.groups.contains($0.id) }
-                    ForEach(free) { group in
-                        Button(group.name) { draft.groups.insert(group.id) }
+                Button { pickingGroup = true } label: { addButton("Group", Palette.groups, key: "⌘G") }
+                    .buttonStyle(.plain).focusable(false)
+                    .keyboardShortcut("g", modifiers: .command)
+                    .accessibilityIdentifier("addGroup")
+                    .popover(isPresented: $pickingGroup, arrowEdge: .bottom) {
+                        PickList(title: "Groups", colour: Palette.groups, prompt: "Find or make a group",
+                                 items: model.library.liveGroups.map { PickList.Item(id: $0.id.uuidString, name: $0.name, colour: Palette.colour(named: $0.colour), hollow: false, symbol: $0.symbol) },
+                                 isOn: { id in UUID(uuidString: id).map(draft.groups.contains) ?? false },
+                                 toggle: { id in if let u = UUID(uuidString: id) { toggleGroup(u) } },
+                                 make: makeGroup,
+                                 makeWords: "New group")
+                        .environmentObject(model)
                     }
-                    if !free.isEmpty { Divider() }
-                    Button("New group…") { addingGroup = true; focus = .group }
-                } label: {
-                    Label("Group", systemImage: "plus")
-                }
-                .menuStyle(.borderlessButton).fixedSize().focusEffectDisabled()
-                .foregroundStyle(Palette.groups)
-                .accessibilityIdentifier("addGroup")
             }
-            if addingGroup {
-                HStack(spacing: 6) {
-                    TextField("New group name", text: $newGroup).textFieldStyle(.roundedBorder).focused($focus, equals: .group)
-                        .onSubmit { commitTypedGroup() }
-                    Button("Add") { commitTypedGroup() }.buttonStyle(.borderedProminent).tint(Palette.groups)
-                }
+            let recent = recents.groups.compactMap { id in model.library.liveGroups.first { $0.id == id } }
+            if !recent.isEmpty {
+                lastUsed(recent, modifiers: [.command, .control], keyWords: "⌃⌘",
+                         name: { $0.name }, colour: { Palette.colour(named: $0.colour) }, hollow: { _ in false },
+                         isOn: { draft.groups.contains($0.id) }, toggle: { toggleGroup($0.id) }, id: "recentGroup")
             }
         }
     }
 
-    private func commitTypedGroup() {
-        let name = newGroup.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard addingGroup, !name.isEmpty else { return }
+    private func toggleGroup(_ id: UUID) {
+        if draft.groups.contains(id) { draft.groups.remove(id) } else { draft.groups.insert(id) }
+    }
+
+    private func makeGroup(_ typed: String) -> String? {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { return "Type a name for the group." }
         if let existing = model.library.liveGroups.first(where: { $0.name.lowercased() == name.lowercased() }) {
             draft.groups.insert(existing.id)
         } else {
@@ -262,12 +318,34 @@ struct DetailsView: View {
             draft.groups.insert(group.id)
             draft.createdGroups.append(group.id)
         }
-        newGroup = ""
-        addingGroup = false
+        return nil
     }
 
     private var linksPart: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
+            if !addingLink {
+                Button { addingLink = true; focus = .link } label: { addButton("Link", Palette.links, key: "⌘L") }
+                    .buttonStyle(.plain).focusable(false)
+                    .keyboardShortcut("l", modifiers: .command)
+                    .accessibilityIdentifier("addLink")
+            } else {
+                linkForm
+            }
+            let recent = recents.links.filter { !($0.kind == .file && $0.target == draft.paths[0]) }
+            if !recent.isEmpty {
+                lastUsed(recent, modifiers: [.command, .control, .option], keyWords: "⌃⌥⌘",
+                         name: { $0.title }, colour: { _ in Palette.links }, hollow: { _ in false },
+                         isOn: { l in draft.links.contains { $0.kind == l.kind && $0.target == l.target } },
+                         toggle: { l in
+                             if let i = draft.links.firstIndex(where: { $0.kind == l.kind && $0.target == l.target }) {
+                                 draft.links.remove(at: i)
+                             } else {
+                                 let copy = FileLink(kind: l.kind, target: l.target, title: l.title)
+                                 draft.links.insert(copy, at: 0)
+                                 flash(copy.id)
+                             }
+                         }, id: "recentLink")
+            }
             ForEach(draft.links) { link in
                 HStack(spacing: 6) {
                     Image(systemName: LinkLook.symbol(link.kind)).foregroundStyle(Palette.links).frame(width: 16)
@@ -276,30 +354,54 @@ struct DetailsView: View {
                         Text("Not found").font(.caption).foregroundStyle(Palette.remove)
                     }
                     Spacer(minLength: 4)
-                    Button("Open") { openLink(link) }.controlSize(.small)
+                    Button { openLink(link) } label: { Label("Open", systemImage: "arrow.up.forward").labelStyle(.titleAndIcon) }
+                        .buttonStyle(.borderedProminent).tint(Palette.open).controlSize(.small).focusEffectDisabled()
+                        .accessibilityIdentifier("linkOpen")
                     Button("Remove") { draft.links.removeAll { $0.id == link.id } }.controlSize(.small).foregroundStyle(Palette.remove)
                 }
-            }
-            Menu {
-                Button("A file…") { pickLink(folder: false) }
-                Button("A folder…") { pickLink(folder: true) }
-                Button("A web page or app link…") { addingLink = true; focus = .link }
-            } label: {
-                Label("Link", systemImage: "plus")
-            }
-            .menuStyle(.borderlessButton).fixedSize().focusEffectDisabled()
-            .foregroundStyle(Palette.links)
-            .accessibilityIdentifier("addLink")
-            if addingLink {
-                TextField("Address, such as example.com or a PARAGON link", text: $linkAddress).textFieldStyle(.roundedBorder)
-                    .focused($focus, equals: .link).accessibilityIdentifier("linkAddress")
-                HStack(spacing: 6) {
-                    TextField("Name (optional)", text: $linkName).textFieldStyle(.roundedBorder).onSubmit { _ = addTypedLink() }
-                    Button("Add") { _ = addTypedLink() }.buttonStyle(.borderedProminent).tint(Palette.links)
-                }
-                Text("In PARAGON, copy the link of a note or task and paste it here.").font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal, 4).padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Palette.links.opacity(justAdded == link.id ? 0.18 : 0)))
             }
         }
+    }
+
+    /// The boxes for a new link, right below where "+ Link" was. The new link shows just below them.
+    private var linkForm: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("New link").font(.caption.weight(.semibold)).foregroundStyle(Palette.links)
+            HStack(spacing: 6) {
+                Text("Address").font(.callout).frame(width: 62, alignment: .trailing)
+                TextField("example.com, or paste a PARAGON link", text: $linkAddress).textFieldStyle(.roundedBorder)
+                    .focused($focus, equals: .link).onSubmit { _ = addTypedLink() }
+                    .accessibilityIdentifier("linkAddress")
+            }
+            HStack(spacing: 6) {
+                Text("Name").font(.callout).frame(width: 62, alignment: .trailing)
+                TextField("Optional, such as Maker's page", text: $linkName).textFieldStyle(.roundedBorder)
+                    .onSubmit { _ = addTypedLink() }
+                    .accessibilityIdentifier("linkName")
+            }
+            HStack(spacing: 6) {
+                Text("Or").font(.callout).foregroundStyle(.secondary).frame(width: 62, alignment: .trailing)
+                Button { pickLink(folder: false) } label: { Label("A file…", systemImage: "doc") }.controlSize(.small)
+                Button { pickLink(folder: true) } label: { Label("A folder…", systemImage: "folder") }.controlSize(.small)
+                Spacer(minLength: 4)
+                Button("Cancel") { addingLink = false; linkAddress = ""; linkName = "" }.controlSize(.small)
+                Button { _ = addTypedLink() } label: { HStack(spacing: 3) { Text("Add"); KeyHint(key: "↩") } }
+                    .buttonStyle(.borderedProminent).tint(Palette.links).controlSize(.small)
+                    .disabled(linkAddress.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("linkAdd")
+            }
+            Text("In PARAGON, copy the link of a note or task and paste it as the address.").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(7)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.links.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Palette.links.opacity(0.35)))
+    }
+
+    private func flash(_ id: UUID) {
+        withAnimation { justAdded = id }
+        Task { try? await Task.sleep(nanoseconds: 2_000_000_000); withAnimation { if justAdded == id { justAdded = nil } } }
     }
 
     private func addTypedLink() -> Bool {
@@ -307,9 +409,10 @@ struct DetailsView: View {
             draft.message = "That is not an address. Type something like example.com, or paste a link."
             return false
         }
-        draft.links.append(link)
+        draft.links.insert(link, at: 0)
         linkAddress = ""; linkName = ""; addingLink = false
         draft.message = nil
+        flash(link.id)
         return true
     }
 
@@ -328,8 +431,11 @@ struct DetailsView: View {
         }
         if path == draft.paths[0] { draft.message = "A file cannot link to itself."; return }
         if draft.links.contains(where: { $0.kind != .web && $0.kind != .app && $0.target == path }) { return }
-        draft.links.append(FileLink(kind: folder ? .folder : .file, target: path, title: (path as NSString).lastPathComponent))
+        let link = FileLink(kind: folder ? .folder : .file, target: path, title: (path as NSString).lastPathComponent)
+        draft.links.insert(link, at: 0)
+        addingLink = false; linkAddress = ""; linkName = ""
         draft.message = nil
+        flash(link.id)
     }
 
     private func openLink(_ link: FileLink) {
@@ -346,6 +452,116 @@ struct DetailsView: View {
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
             .accessibilityIdentifier("noteField")
+    }
+}
+
+/// The small window "+ Tag" and "+ Group" open: a box to find by typing, and the list to click.
+/// ↩ takes the first one found, or makes a new one with the typed name.
+struct PickList: View {
+    struct Item: Identifiable { let id: String; let name: String; let colour: Color; let hollow: Bool; var symbol: String? = nil }
+    let title: String
+    let colour: Color
+    let prompt: String
+    let items: [Item]
+    let isOn: (String) -> Bool
+    let toggle: (String) -> Void
+    /// Makes (or finds) one by the typed name; returns why it could not, or nil.
+    let make: (String) -> String?
+    let makeWords: String
+    @State private var typed = ""
+    @State private var problem: String?
+    @State private var refresh = 0
+    @FocusState private var focused: Bool
+
+    private var shown: [Item] {
+        let names = Picks.filter(items.map(\.name), by: typed)
+        return items.filter { names.contains($0.name) }
+    }
+
+    var body: some View {
+        let list = shown
+        let clean = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let exact = items.contains { $0.name.lowercased() == clean.lowercased() }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(colour)
+                TextField(prompt, text: $typed).textFieldStyle(.plain).focused($focused)
+                    .onSubmit(takeTyped)
+                    .accessibilityIdentifier("pickSearch")
+            }
+            .padding(.horizontal, 7).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    if !clean.isEmpty && !exact {
+                        Button(action: takeTyped) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus").foregroundStyle(colour).frame(width: 14)
+                                Text("\(makeWords) \"\(clean)\"")
+                                Spacer(minLength: 4)
+                                if list.isEmpty { KeyHint(key: "↩").foregroundStyle(.secondary) }
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 3).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, item in
+                        let on = isOn(item.id)
+                        Button { toggle(item.id); refresh += 1 } label: {
+                            HStack(spacing: 6) {
+                                if let symbol = item.symbol {
+                                    Image(systemName: symbol).foregroundStyle(item.colour).frame(width: 14)
+                                } else {
+                                    TagDot(colour: item.colour, hollow: item.hollow).frame(width: 14)
+                                }
+                                Text(item.name).lineLimit(1)
+                                Spacer(minLength: 4)
+                                if i == 0 && !clean.isEmpty { KeyHint(key: "↩").foregroundStyle(.secondary) }
+                                if on { Image(systemName: "checkmark").foregroundStyle(colour).fontWeight(.semibold) }
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(on ? colour.opacity(0.14) : .clear))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .id(refresh)
+            }
+            .frame(height: min(240, CGFloat(max(list.count + (clean.isEmpty || exact ? 0 : 1), 1)) * 24))
+            if let problem { Text(problem).font(.caption).foregroundStyle(Palette.remove) }
+            Text("Click to put on or take off. ↩ takes the first one, or makes a new one. esc closes.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(width: 280)
+        .onAppear { focused = true }
+        .accessibilityIdentifier("pickList-\(title)")
+    }
+
+    private func takeTyped() {
+        let clean = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        if let hit = items.first(where: { $0.name.lowercased() == clean.lowercased() }) ?? shown.first {
+            if !isOn(hit.id) { toggle(hit.id) }
+            typed = ""; problem = nil; refresh += 1
+            return
+        }
+        if let why = make(clean) { problem = why } else { typed = ""; problem = nil; refresh += 1 }
+    }
+}
+
+/// The dot of a tag: filled = the tag's colour in Finder; a ring = no colour in Finder, the app picked one by its name.
+struct TagDot: View {
+    let colour: Color
+    let hollow: Bool
+    var size: CGFloat = 7
+    var body: some View {
+        if hollow {
+            Circle().strokeBorder(colour, lineWidth: 1.6).frame(width: size + 1, height: size + 1)
+        } else {
+            Circle().fill(colour).frame(width: size, height: size)
+        }
     }
 }
 
@@ -389,11 +605,17 @@ struct Pill: View {
     let text: String
     let colour: Color
     let dot: Bool
+    var hollow = false
     var remove: (() -> Void)? = nil
+
+    /// A tag's pill: the same colour and dot everywhere in the app.
+    static func tag(_ name: String, _ colour: TagColour, remove: (() -> Void)? = nil) -> Pill {
+        Pill(text: name, colour: Palette.tag(name: name, colour: colour), dot: true, hollow: colour == .none, remove: remove)
+    }
 
     var body: some View {
         HStack(spacing: 4) {
-            if dot { Circle().fill(colour).frame(width: 7, height: 7) }
+            if dot { TagDot(colour: colour, hollow: hollow) }
             Text(text).font(.caption).lineLimit(1)
             if let remove {
                 Button(action: remove) {

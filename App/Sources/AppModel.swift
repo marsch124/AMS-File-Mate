@@ -182,6 +182,7 @@ final class AppModel: ObservableObject {
         }
         let folder = isFolder(u)
         let status = v.ubiquitousItemDownloadingStatus
+        if isDemo { return Entry(path: path, isFolder: folder, exists: true, downloaded: !Demo.cloudOnly.contains(path)) }
         return Entry(path: path, isFolder: folder, exists: true, downloaded: status == nil || status != .notDownloaded)
     }
 
@@ -196,8 +197,9 @@ final class AppModel: ObservableObject {
             if folder.isEmpty && name == Self.ownFolder { continue }
             let v = try? item.resourceValues(forKeys: Set(keys))
             let status = v?.ubiquitousItemDownloadingStatus
-            out.append(Entry(path: Rules.join(folder, name), isFolder: isFolder(item), exists: true,
-                             downloaded: status == nil || status != .notDownloaded))
+            let p = Rules.join(folder, name)
+            out.append(Entry(path: p, isFolder: isFolder(item), exists: true,
+                             downloaded: isDemo ? !Demo.cloudOnly.contains(p) : (status == nil || status != .notDownloaded)))
         }
         return out.sorted {
             if $0.isFolder != $1.isFolder { return $0.isFolder }

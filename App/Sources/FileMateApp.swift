@@ -20,7 +20,9 @@ struct FileMateApp: App {
         .defaultSize(width: 920, height: 620)
         .commands {
             CommandGroup(replacing: .newItem) {
+                // Off while a sheet is open: there ⌘N writes in the note.
                 Button("New Group") { model.groupEdit = GroupEdit() }.keyboardShortcut("n", modifiers: .command)
+                    .disabled(model.detailsPaths != nil || model.renaming != nil || model.groupEdit != nil)
             }
         }
     }
@@ -38,8 +40,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if args.contains("-night") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         guard !AppModel.shared.isDemo else { return }
+        // The Finder right-click item "File Mate…" (a Service; see NSServices in project.yml).
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
         FinderKey.shared.onPress = { [weak self] in self?.panel.showForFinderSelection() }
         FinderKey.shared.apply()
+    }
+
+    /// Finder › right-click › File Mate…: the same panel as the Finder key, for the files clicked on.
+    @objc func openFileMate(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        panel.show(for: urls)
     }
 
     /// The window can be closed; the app stays, so the Finder key keeps working.
@@ -150,7 +161,6 @@ final class FinderPanel: NSObject, NSWindowDelegate {
     let state = PanelState()
 
     func showForFinderSelection() {
-        let model = AppModel.shared
         switch FinderSelection.read() {
         case .notAllowed:
             show(.message(title: "AMS File Mate may not ask Finder",
@@ -159,8 +169,16 @@ final class FinderPanel: NSObject, NSWindowDelegate {
         case .failed(let why):
             show(.message(title: "Finder did not answer", text: why, settingsButton: false))
         case .files(let urls):
+            show(for: urls)
+        }
+    }
+
+    /// The panel for these files (from the Finder key or Finder's right-click item).
+    func show(for urls: [URL]) {
+        let model = AppModel.shared
+        do {
             if urls.isEmpty {
-                show(.message(title: "Nothing is selected in Finder", text: "Select one or more files in Finder, then press \(FinderKey.words) again.", settingsButton: false))
+                show(.message(title: "Nothing is selected in Finder", text: "Select one or more files in Finder, then press \(FinderKey.words) again, or right-click them and choose File Mate….", settingsButton: false))
                 return
             }
             let paths = urls.compactMap { model.path(of: $0) }.filter { !$0.isEmpty }
@@ -184,9 +202,15 @@ final class FinderPanel: NSObject, NSWindowDelegate {
         if case .details(let old)? = state.content { old.cancel(in: AppModel.shared) }
         state.content = content
         if window == nil {
-            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 300),
-                            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            // No title bar: the panel draws its own frame — a clear border and a deep shadow — so it stands out
+            // from the windows behind it, by day and by night. It can be moved by its background.
+            let p = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 440 + 2 * PanelFrame<EmptyView>.margin, height: 300),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
             p.title = "AMS File Mate"
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.hasShadow = false
+            p.isMovableByWindowBackground = true
             p.isFloatingPanel = true
             p.level = .floating
             p.hidesOnDeactivate = false
@@ -231,7 +255,7 @@ struct PanelView: View {
     let close: () -> Void
 
     var body: some View {
-        Group {
+        PanelFrame {
             switch state.content {
             case .details(let draft):
                 DetailsView(draft: draft, close: close).id(draft.id)
@@ -246,7 +270,8 @@ struct PanelView: View {
                         if settingsButton {
                             Button {
                                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { NSWorkspace.shared.open(url) }
-                            } label: { Text("Open System Settings").frame(maxWidth: .infinity) }
+                            } label: { HStack { Text("Open System Settings"); KeyHint(key: "⌘O") }.frame(maxWidth: .infinity) }
+                            .keyboardShortcut("o", modifiers: .command)
                         }
                         Button(action: close) { HStack { Text("Close"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
                             .buttonStyle(.borderedProminent).tint(Palette.guide).keyboardShortcut(.cancelAction)
@@ -259,7 +284,30 @@ struct PanelView: View {
                 Color.clear.frame(height: 10)
             }
         }
-        .frame(width: 440)
+    }
+}
+
+/// A borderless panel that can still take typing.
+final class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+/// The panel's own frame: window colour, a clear border and a deep shadow around it.
+struct PanelFrame<Content: View>: View {
+    static var margin: CGFloat { 28 }
+    @Environment(\.colorScheme) private var scheme
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        content()
+            .frame(width: 440)
+            .background(shape.fill(Color(nsColor: .windowBackgroundColor)))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(scheme == .dark ? Color.white.opacity(0.55) : Color.black.opacity(0.45), lineWidth: 1.5))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.8 : 0.5), radius: 20, y: 9)
+            .padding(PanelFrame<EmptyView>.margin)
     }
 }
 

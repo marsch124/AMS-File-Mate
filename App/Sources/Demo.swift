@@ -26,10 +26,54 @@ enum Demo {
         for file in files {
             let url = root.appendingPathComponent(file.path)
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? Data("An invented file for the pictures.".utf8).write(to: url)
+            write(url)
             if !file.tags.isEmpty, let data = try? PropertyListSerialization.data(fromPropertyList: file.tags, format: .binary, options: 0) {
                 _ = data.withUnsafeBytes { setxattr(url.path, "com.apple.metadata:_kMDItemUserTags", $0.baseAddress, data.count, 0, 0) }
             }
+        }
+    }
+
+    /// Files that act as "only in iCloud, not on this Mac" in the demo, so the pictures show the cloud mark.
+    static let cloudOnly: Set<String> = ["Summer house/Photos/Jetty.jpg", "Travel/Ferry tickets.pdf", "Car/Service book.pdf"]
+
+    /// A real little file of its kind, so Quick Look draws a real picture of it: a photo, a one-page letter, a text.
+    private static func write(_ url: URL) {
+        let name = url.deletingPathExtension().lastPathComponent
+        let seed = abs(name.hashValue % 360)
+        switch url.pathExtension.lowercased() {
+        case "jpg":
+            let size = NSSize(width: 480, height: 360)
+            let image = NSImage(size: size, flipped: false) { rect in
+                let hue = CGFloat(Picks.stableIndex(of: name, count: 360)) / 360
+                NSGradient(starting: NSColor(hue: hue, saturation: 0.45, brightness: 0.95, alpha: 1),
+                           ending: NSColor(hue: hue, saturation: 0.7, brightness: 0.55, alpha: 1))?.draw(in: rect, angle: -90)
+                NSColor(white: 1, alpha: 0.85).setFill()
+                NSBezierPath(ovalIn: NSRect(x: 330, y: 230, width: 80, height: 80)).fill()
+                NSColor(hue: (hue + 0.33).truncatingRemainder(dividingBy: 1), saturation: 0.5, brightness: 0.4, alpha: 1).setFill()
+                let hill = NSBezierPath()
+                hill.move(to: .zero); hill.line(to: NSPoint(x: 0, y: 120)); hill.curve(to: NSPoint(x: 480, y: 90),
+                    controlPoint1: NSPoint(x: 160, y: 220), controlPoint2: NSPoint(x: 300, y: 40))
+                hill.line(to: NSPoint(x: 480, y: 0)); hill.close(); hill.fill()
+                return true
+            }
+            if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+               let jpg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) { try? jpg.write(to: url) }
+        case "pdf":
+            var box = CGRect(x: 0, y: 0, width: 420, height: 595)
+            guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
+            ctx.beginPDFPage(nil)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+            NSColor(hue: CGFloat(seed) / 360, saturation: 0.55, brightness: 0.75, alpha: 1).setFill()
+            NSRect(x: 0, y: 515, width: 420, height: 80).fill()
+            (name as NSString).draw(at: NSPoint(x: 30, y: 540), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 26), .foregroundColor: NSColor.white])
+            NSColor(white: 0.75, alpha: 1).setFill()
+            for i in 0..<14 { NSRect(x: 30, y: 470 - i * 28, width: i % 4 == 3 ? 200 : 360, height: 8).fill() }
+            NSGraphicsContext.restoreGraphicsState()
+            ctx.endPDFPage()
+            ctx.closePDF()
+        default:
+            try? Data("\(name)\n\nAn invented file for the pictures.\nFlour, water, salt and time.".utf8).write(to: url)
         }
     }
 
@@ -57,6 +101,10 @@ enum Demo {
         ], forPath: "Summer house/Boiler manual.pdf", now: t.addingTimeInterval(-100))
         model.library = lib
         model.save()
+        // The latest used, for the chips in Details (the demo keeps its own, apart from the real ones).
+        Recents.shared.used(tags: ["Kitchen", "Insurance", "Important", "To pay", "Manual"], groups: [taxes.id, car.id, house.id],
+                            links: [FileLink(kind: .folder, target: "Car", title: "Car"),
+                                    FileLink(kind: .web, target: "https://example.com/boiler", title: "Maker's support page")])
     }
 }
 

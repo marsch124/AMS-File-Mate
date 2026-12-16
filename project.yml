@@ -29,13 +29,21 @@ targets:
           - CFBundleURLName: com.schabbauer.AMSFileMate
             CFBundleURLSchemes: [amsfilemate]
         LSApplicationCategoryType: public.app-category.productivity
+        # Finder › right-click › File Mate… (a Service). Services cannot show ⌃⌥G as their key, so the key is in the name.
+        NSServices:
+          - NSMenuItem:
+              default: "File Mate…  ⌃⌥G"
+            NSMessage: openFileMate
+            NSPortName: AMS File Mate
+            NSSendFileTypes: [public.item]
+            NSRequiredContext: {}
     settings:
       base:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.1"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.2"
+        CURRENT_PROJECT_VERSION: "2"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ

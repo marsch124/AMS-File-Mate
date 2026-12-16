@@ -100,7 +100,7 @@ struct MainView: View {
             if model.search.isEmpty {
                 KeyHint(key: "⌘F").foregroundStyle(.secondary)
             } else {
-                Button { model.search = "" } label: { Label("Clear", systemImage: "xmark.circle.fill").labelStyle(.titleAndIcon) }
+                Button { model.search = "" } label: { KeyLabel(title: "Clear", symbol: "xmark.circle.fill", key: "esc") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
             }
         }
@@ -269,14 +269,16 @@ struct TagTile: View {
     let tag: FinderTag
 
     var body: some View {
-        let colour = Palette.tag(tag.colour)
+        // Its Finder colour; a tag with no colour in Finder: a colour picked by its name, and a hollow tag mark.
+        let colour = Palette.tag(name: tag.name, colour: tag.colour)
         Button { model.page = .tag(tag.name) } label: {
             HStack(spacing: 8) {
-                Image(systemName: tag.colour == .none ? "tag" : "tag.fill").font(.system(size: 18, weight: .medium)).foregroundStyle(colour).frame(width: 24)
+                Image(systemName: tag.colour == .none ? "tag" : "tag.fill").font(.system(size: 18, weight: .medium)).frame(width: 24)
                 Text(tag.name).fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(model.tagIndex[tag.name]?.count ?? 0)").font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(model.tagIndex[tag.name]?.count ?? 0)").font(.callout).monospacedDigit()
             }
+            .foregroundStyle(colour)
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 9).fill(colour.opacity(0.15)))
             .contentShape(Rectangle())
@@ -295,11 +297,11 @@ struct FileRow: View {
     var body: some View {
         let record = model.library.record(forPath: entry.path)
         HStack(spacing: 6) {
-            Image(nsImage: Icons.icon(for: entry, model: model)).resizable().frame(width: 18, height: 18)
+            Thumb(entry: entry, size: 18)
             Text(entry.name).lineLimit(1).foregroundStyle(entry.exists ? Color.primary : Color.secondary)
             if !entry.exists { Text("Not found").font(.caption).foregroundStyle(Palette.remove) }
             ForEach(model.tags(of: entry.path).prefix(3), id: \.name) { tag in
-                Pill(text: tag.name, colour: Palette.tag(tag.colour), dot: true)
+                Pill.tag(tag.name, tag.colour)
             }
             if record?.hasNote == true {
                 Image(systemName: "note.text").foregroundStyle(Palette.notes).help("Has a note").accessibilityLabel("Has a note")
@@ -308,7 +310,7 @@ struct FileRow: View {
                 Image(systemName: "link").foregroundStyle(Palette.links).help(n == 1 ? "Has a link" : "Has \(n) links").accessibilityLabel("Has links")
             }
             if entry.exists && !entry.downloaded {
-                Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).help("In iCloud, not on this Mac yet").accessibilityLabel("Not on this Mac yet")
+                CloudMark()
             }
             Spacer(minLength: 6)
             ForEach(model.library.groups(ofPath: entry.path).prefix(2)) { group in
@@ -418,6 +420,8 @@ enum FileActions {
 
 struct StartPage: View {
     @EnvironmentObject var model: AppModel
+    @State private var groupFilter = ""
+    @State private var tagFilter = ""
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 6)]
 
     var body: some View {
@@ -425,27 +429,40 @@ struct StartPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 PageHeading(title: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups,
                             subtitle: "Lists of files from any folders. Nothing is moved.") {
-                    Button { model.groupEdit = GroupEdit() } label: { Label("New group", systemImage: "plus") }
+                    if model.library.liveGroups.count > 1 {
+                        FilterField(text: $groupFilter, prompt: "Find a group", colour: Palette.groups).accessibilityIdentifier("groupFilter")
+                    }
+                    Button { model.groupEdit = GroupEdit() } label: { KeyLabel(title: "New group", symbol: "plus", key: "⌘N") }
                         .buttonStyle(.borderedProminent).tint(Palette.groups).accessibilityIdentifier("newGroup")
                 }
+                let groups = filteredGroups(model.library.liveGroups, groupFilter)
                 if model.library.liveGroups.isEmpty {
                     Text("No groups yet. Make one, then drag files onto it from Finder.").foregroundStyle(.secondary).font(.callout)
+                } else if groups.isEmpty {
+                    Text("No group has that name.").foregroundStyle(.secondary).font(.callout)
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                        ForEach(model.library.liveGroups) { GroupTile(group: $0) }
+                        ForEach(groups) { GroupTile(group: $0) }
                     }
                 }
                 PageHeading(title: "Tags", symbol: "tag.fill", colour: Palette.tags,
                             subtitle: model.readingTags ? "Reading the tags of iCloud Drive…" : "Apple's own tags, the same as in Finder.") {
-                    if model.allTags.count > 12 { Button("All \(model.allTags.count) tags") { model.page = .tags } }
+                    if model.allTags.count > 1 {
+                        FilterField(text: $tagFilter, prompt: "Find a tag", colour: Palette.tags).accessibilityIdentifier("tagFilter")
+                    }
+                    if model.allTags.count > 12 { Button { model.page = .tags } label: { KeyLabel(title: "All \(model.allTags.count) tags", key: "⌘3") } }
                 }
                 .padding(.top, 6)
+                // Typing finds among all tags, not only the 12 most used.
+                let tags = tagFilter.trimmingCharacters(in: .whitespaces).isEmpty ? topTags : filteredTags(model.allTags, tagFilter)
                 if model.allTags.isEmpty {
                     Text(model.readingTags ? "One moment…" : "No file in iCloud Drive has a tag yet. Select a file, then Details, to add one.")
                         .foregroundStyle(.secondary).font(.callout)
+                } else if tags.isEmpty {
+                    Text("No tag has that name.").foregroundStyle(.secondary).font(.callout)
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                        ForEach(topTags, id: \.name) { TagTile(tag: $0) }
+                        ForEach(tags, id: \.name) { TagTile(tag: $0) }
                     }
                 }
                 PageHeading(title: "Recent files", symbol: "clock.fill", colour: Palette.recent,
@@ -482,6 +499,7 @@ struct StartPage: View {
 
 struct TagsPage: View {
     @EnvironmentObject var model: AppModel
+    @State private var filter = ""
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 6)]
 
     var body: some View {
@@ -489,14 +507,19 @@ struct TagsPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 PageHeading(title: "Tags", symbol: "tag.fill", colour: Palette.tags,
                             subtitle: model.readingTags ? "Reading the tags of iCloud Drive…" : "Apple's own tags, the same as in Finder. The number is how many files carry the tag.") {
-                    Button { model.readAllTags() } label: { Label("Read tags again", systemImage: "arrow.clockwise") }
+                    FilterField(text: $filter, prompt: "Find a tag", colour: Palette.tags, key: true).accessibilityIdentifier("tagFilter")
+                    Button { model.readAllTags() } label: { KeyLabel(title: "Read tags again", symbol: "arrow.clockwise", key: "⌘R") }
+                        .keyboardShortcut("r", modifiers: .command)
                         .disabled(model.readingTags)
                 }
+                let tags = filteredTags(model.allTags, filter)
                 if model.allTags.isEmpty {
                     Text(model.readingTags ? "One moment…" : "No file in iCloud Drive has a tag yet.").foregroundStyle(.secondary).font(.callout)
+                } else if tags.isEmpty {
+                    Text("No tag has that name.").foregroundStyle(.secondary).font(.callout)
                 }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                    ForEach(model.allTags, id: \.name) { TagTile(tag: $0) }
+                    ForEach(tags, id: \.name) { TagTile(tag: $0) }
                 }
             }
             .padding(12)
@@ -507,6 +530,7 @@ struct TagsPage: View {
 
 struct GroupsPage: View {
     @EnvironmentObject var model: AppModel
+    @State private var filter = ""
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 6)]
 
     var body: some View {
@@ -514,19 +538,85 @@ struct GroupsPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 PageHeading(title: "Groups", symbol: "square.stack.3d.up.fill", colour: Palette.groups,
                             subtitle: "Click a group to see its files. Drag files onto a group from Finder to add them.") {
-                    Button { model.groupEdit = GroupEdit() } label: { Label("New group", systemImage: "plus") }
+                    FilterField(text: $filter, prompt: "Find a group", colour: Palette.groups, key: true).accessibilityIdentifier("groupFilter")
+                    Button { model.groupEdit = GroupEdit() } label: { KeyLabel(title: "New group", symbol: "plus", key: "⌘N") }
                         .buttonStyle(.borderedProminent).tint(Palette.groups)
                 }
+                let groups = filteredGroups(model.library.liveGroups, filter)
                 if model.library.liveGroups.isEmpty {
                     Text("No groups yet.").foregroundStyle(.secondary).font(.callout)
+                } else if groups.isEmpty {
+                    Text("No group has that name.").foregroundStyle(.secondary).font(.callout)
                 }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                    ForEach(model.library.liveGroups) { GroupTile(group: $0) }
+                    ForEach(groups) { GroupTile(group: $0) }
                 }
             }
             .padding(12)
         }
         .accessibilityIdentifier("groupsPage")
+    }
+}
+
+/// The groups and tags whose name has every word typed in a page's search box.
+func filteredGroups(_ groups: [FileGroup], _ typed: String) -> [FileGroup] {
+    let keep = Set(Picks.filter(groups.map(\.name), by: typed))
+    return groups.filter { keep.contains($0.name) }
+}
+
+func filteredTags(_ tags: [FinderTag], _ typed: String) -> [FinderTag] {
+    let keep = Set(Picks.filter(tags.map(\.name), by: typed))
+    return tags.filter { keep.contains($0.name) }
+}
+
+/// A small search box on the Groups and Tags pages and parts: filters the tiles while typing. Esc empties it.
+struct FilterField: View {
+    @Binding var text: String
+    let prompt: String
+    let colour: Color
+    /// ⌥⌘F jumps here (on the Groups and Tags pages, where there is one box).
+    var key = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass").foregroundStyle(colour)
+            TextField(prompt, text: $text).textFieldStyle(.plain).focused($focused)
+                .onExitCommand { text = ""; focused = false }
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    .help("Empty the box").accessibilityLabel("Empty the box")
+            } else if key {
+                KeyHint(key: "⌥⌘F").foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .frame(width: 170)
+        .background(RoundedRectangle(cornerRadius: 6).fill(colour.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(colour.opacity(0.35)))
+        .background(Group {
+            if key { Button("") { focused = true }.keyboardShortcut("f", modifiers: [.command, .option]).opacity(0).accessibilityHidden(true) }
+        })
+    }
+}
+
+/// The cloud mark after a file's name: the file is only in iCloud, not downloaded to this Mac.
+/// With room, the words "In iCloud" go with it; the hover text says it all.
+struct CloudMark: View {
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 2) {
+                Image(systemName: "icloud.and.arrow.down")
+                Text("In iCloud").font(.caption)
+            }
+            Image(systemName: "icloud.and.arrow.down")
+        }
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .help("Only in iCloud, not downloaded to this Mac. Opening it downloads it.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Only in iCloud, not downloaded to this Mac")
     }
 }
 
@@ -620,27 +710,39 @@ struct FileListPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 PageHeading(title: model.folderPath.isEmpty ? "iCloud Drive" : (model.folderPath as NSString).lastPathComponent,
                             symbol: "folder.fill", colour: Palette.folders, subtitle: countWords(count)) {
-                    Button { model.reveal([model.folderPath]) } label: { Label("Show in Finder", systemImage: "arrow.up.forward.square") }
+                    if !model.folderPath.isEmpty {
+                        Button { model.folderPath = Rules.parent(of: model.folderPath) } label: { KeyLabel(title: "Up", symbol: "arrow.up", key: "⌘↑") }
+                            .keyboardShortcut(.upArrow, modifiers: .command)
+                            .accessibilityIdentifier("folderUp")
+                    }
+                    Button { model.reveal([model.folderPath]) } label: { KeyLabel(title: "Show folder in Finder", symbol: "arrow.up.forward.square", key: "⌥⌘R") }
+                        .keyboardShortcut("r", modifiers: [.command, .option])
                 }
                 crumbs
             }
         case .tag(let name):
-            PageHeading(title: name, symbol: "tag.fill", colour: Palette.tag(model.tagColours[name] ?? .none), subtitle: countWords(count) + " with this tag") {
-                Button { model.page = .tags } label: { Label("All tags", systemImage: "chevron.left") }
+            PageHeading(title: name, symbol: (model.tagColours[name] ?? .none) == .none ? "tag" : "tag.fill",
+                        colour: Palette.tag(name: name, colour: model.tagColours[name] ?? .none), subtitle: countWords(count) + " with this tag") {
+                Button { model.page = .tags } label: { KeyLabel(title: "All tags", symbol: "chevron.left", key: "⌘[") }
+                    .keyboardShortcut("[", modifiers: .command)
             }
         case .group(let id):
             if let g = model.library.liveGroups.first(where: { $0.id == id }) {
                 PageHeading(title: g.name, symbol: g.symbol, colour: Palette.colour(named: g.colour),
                             subtitle: countWords(count) + ". Drag files here from Finder to add them.") {
-                    Button { model.page = .groups } label: { Label("All groups", systemImage: "chevron.left") }
-                    Button { model.groupEdit = GroupEdit(groupID: g.id, name: g.name, colour: g.colour, symbol: g.symbol) } label: { Label("Edit group", systemImage: "pencil") }
+                    Button { model.page = .groups } label: { KeyLabel(title: "All groups", symbol: "chevron.left", key: "⌘[") }
+                        .keyboardShortcut("[", modifiers: .command)
+                    Button { model.groupEdit = GroupEdit(groupID: g.id, name: g.name, colour: g.colour, symbol: g.symbol) } label: { KeyLabel(title: "Edit group", symbol: "pencil", key: "⌥⌘E") }
+                        .keyboardShortcut("e", modifiers: [.command, .option])
                         .accessibilityIdentifier("editGroup")
-                    Button { FileActions.chooseFilesAndAdd(to: g.id, model: model) } label: { Label("Add files", systemImage: "plus") }
+                    Button { FileActions.chooseFilesAndAdd(to: g.id, model: model) } label: { KeyLabel(title: "Add files", symbol: "plus", key: "⇧⌘A") }
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
                         .buttonStyle(.borderedProminent).tint(Palette.colour(named: g.colour)).accessibilityIdentifier("addFiles")
                 }
             } else {
                 PageHeading(title: "This group is gone", symbol: "square.stack.3d.up.fill", colour: Palette.groups) {
-                    Button { model.page = .groups } label: { Label("All groups", systemImage: "chevron.left") }
+                    Button { model.page = .groups } label: { KeyLabel(title: "All groups", symbol: "chevron.left", key: "⌘[") }
+                        .keyboardShortcut("[", modifiers: .command)
                 }
             }
         case .recent:
@@ -674,29 +776,31 @@ struct FileListPage: View {
             Text("Select a file for its buttons. Double-click opens it; right-click shows the same actions.")
                 .font(.caption).foregroundStyle(.secondary).frame(height: 24)
         } else {
-            HStack(spacing: 6) {
-                Button { model.detailsPaths = chosen } label: {
-                    HStack(spacing: 4) { Image(systemName: "tag.fill"); Text("Details"); KeyHint(key: "⌘I") }
-                }
-                .buttonStyle(.borderedProminent).tint(colour).accessibilityIdentifier("actDetails")
-                Button { model.open(chosen) } label: { HStack(spacing: 4) { Image(systemName: "arrow.up.forward"); Text("Open"); KeyHint(key: "↩") } }
+            Flow(spacing: 6) {
+                Button { model.detailsPaths = chosen } label: { KeyLabel(title: "Details", symbol: "tag.fill", key: "⌘I") }
+                    .buttonStyle(.borderedProminent).tint(colour).accessibilityIdentifier("actDetails")
+                Button { model.open(chosen) } label: { KeyLabel(title: "Open", symbol: "arrow.up.forward", key: "↩") }
                     .accessibilityIdentifier("actOpen")
-                Button { model.reveal(chosen) } label: { Label("Show in Finder", systemImage: "arrow.up.forward.square") }
+                Button { model.reveal(chosen) } label: { KeyLabel(title: "Show in Finder", symbol: "arrow.up.forward.square", key: "⇧⌘R") }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
                 if chosen.count == 1 {
-                    Button { model.renaming = chosen[0] } label: { Label("Rename", systemImage: "pencil") }.accessibilityIdentifier("actRename")
+                    Button { model.renaming = chosen[0] } label: { KeyLabel(title: "Rename", symbol: "pencil", key: "⌘E") }
+                        .keyboardShortcut("e", modifiers: .command)
+                        .accessibilityIdentifier("actRename")
                 }
-                Button { FileActions.chooseFolderAndMove(chosen, model: model) } label: { Label("Move", systemImage: "folder") }
+                Button { FileActions.chooseFolderAndMove(chosen, model: model) } label: { KeyLabel(title: "Move", symbol: "folder", key: "⇧⌘M") }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
                 if let id = groupID {
-                    Button { model.setMember(chosen, of: id, member: false); model.tick += 1 } label: { Label("Take out of group", systemImage: "minus.circle") }
+                    Button { model.setMember(chosen, of: id, member: false); model.tick += 1 } label: { KeyLabel(title: "Take out of group", symbol: "minus.circle", key: "⌥⌘⌫") }
+                        .keyboardShortcut(.delete, modifiers: [.command, .option])
                 }
-                Button { model.removing = chosen } label: { Label("Remove", systemImage: "trash") }
+                Button { model.removing = chosen } label: { KeyLabel(title: "Remove", symbol: "trash", key: "⌘⌫") }
+                    .keyboardShortcut(.delete, modifiers: .command)
                     .foregroundStyle(Palette.remove).accessibilityIdentifier("actRemove")
-                Spacer(minLength: 0)
-                if chosen.count > 1 { Text("\(chosen.count) selected").font(.caption).foregroundStyle(.secondary) }
+                if chosen.count > 1 { Text("\(chosen.count) selected").font(.caption).foregroundStyle(.secondary).padding(.vertical, 3) }
             }
-            .labelStyle(.titleAndIcon)
             .controlSize(.small)
-            .frame(height: 24)
+            .frame(minHeight: 24, alignment: .leading)
         }
     }
 }
@@ -730,7 +834,20 @@ struct RenameSheet: View {
         }
         .padding(14)
         .frame(width: 380)
-        .onAppear { name = (path as NSString).lastPathComponent; focused = true }
+        .onAppear {
+            name = (path as NSString).lastPathComponent
+            focused = true
+            // Select only the name, not the dot and the extension (as Finder does).
+            let pick = Picks.renameSelection(for: name, isFolder: model.entry(path).isFolder)
+            for wait in [0.05, 0.2, 0.45] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                    let editors = NSApp.windows.compactMap { $0.firstResponder as? NSTextView }
+                    if let editor = editors.first(where: { $0.string == name }) {
+                        editor.setSelectedRange(NSRange(location: pick.location, length: pick.length))
+                    }
+                }
+            }
+        }
     }
 
     private func save() {
@@ -744,11 +861,6 @@ struct GroupEditor: View {
     @State private var problem: String?
     @State private var askRemove = false
     @FocusState private var focused: Bool
-
-    static let symbols = ["square.stack.3d.up", "house", "car", "doc.text", "banknote", "cross.case", "airplane", "bicycle",
-                          "figure.run", "wrench.and.screwdriver", "camera", "book", "heart", "leaf", "graduationcap", "bag",
-                          "sailboat", "pawprint", "fork.knife", "shippingbox", "tent", "desktopcomputer", "music.note", "star",
-                          "cart", "dumbbell", "stethoscope", "key", "gift", "photo"]
 
     var body: some View {
         let colour = Palette.colour(named: edit.colour)
@@ -769,13 +881,13 @@ struct GroupEditor: View {
                 ColourSquare(symbol: "paintpalette.fill", colour: Palette.news, size: 26)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Colour").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.news)
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 6), count: 12), alignment: .leading, spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 6), count: 11), alignment: .leading, spacing: 6) {
                         ForEach(Palette.groupColours, id: \.self) { name in
                             Button { edit.colour = name } label: {
                                 Circle().fill(Palette.colour(named: name)).frame(width: 22, height: 22)
                                     .overlay(Circle().stroke(Color.primary, lineWidth: edit.colour == name ? 2 : 0).padding(-3))
                             }
-                            .buttonStyle(.plain).accessibilityLabel(name)
+                            .buttonStyle(.plain).help(name.capitalized).accessibilityLabel(name)
                         }
                     }
                 }
@@ -784,16 +896,7 @@ struct GroupEditor: View {
                 ColourSquare(symbol: "star.fill", colour: Palette.guide, size: 26)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Picture").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.guide)
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 4), count: 10), alignment: .leading, spacing: 4) {
-                        ForEach(Self.symbols, id: \.self) { s in
-                            Button { edit.symbol = s } label: {
-                                Image(systemName: s).font(.system(size: 17)).frame(width: 30, height: 28)
-                                    .foregroundStyle(edit.symbol == s ? Color.white : colour)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(edit.symbol == s ? colour : colour.opacity(0.12)))
-                            }
-                            .buttonStyle(.plain).accessibilityLabel(s)
-                        }
-                    }
+                    SymbolPicker(symbol: $edit.symbol, colour: colour)
                 }
             }
             if !edit.addPaths.isEmpty {
@@ -810,8 +913,9 @@ struct GroupEditor: View {
             }
             .controlSize(.large)
             if edit.groupID != nil {
-                Button { askRemove = true } label: { Label("Remove this group", systemImage: "trash") }
+                Button { askRemove = true } label: { KeyLabel(title: "Remove this group", symbol: "trash", key: "⌘⌫") }
                     .buttonStyle(.link).foregroundStyle(Palette.remove)
+                    .keyboardShortcut(.delete, modifiers: .command)
                     .confirmationDialog("Remove the group \"\(edit.name)\"?", isPresented: $askRemove) {
                         Button("Remove group", role: .destructive) {
                             if let id = edit.groupID { model.library.removeGroup(id: id); model.save() }

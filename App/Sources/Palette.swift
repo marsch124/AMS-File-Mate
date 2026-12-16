@@ -13,7 +13,10 @@ enum Palette {
     }
 
     /// The colours a group can have, by the name kept in the file.
-    static let groupColours = ["violet", "blue", "pink", "green", "amber", "red", "indigo", "coral", "olive", "brown", "sky", "magenta"]
+    /// 12 from the start, 20 more since 0.2. Never teal, never grey.
+    static let groupColours = ["violet", "blue", "pink", "green", "amber", "red", "indigo", "coral", "olive", "brown", "sky", "magenta",
+                               "crimson", "raspberry", "rose", "plum", "purple", "orchid", "lavender", "grape", "navy", "cobalt",
+                               "cornflower", "denim", "emerald", "forest", "lime", "moss", "lemon", "rust", "mocha", "sand"]
 
     static func colour(named name: String) -> Color {
         switch name {
@@ -31,6 +34,26 @@ enum Palette {
         case "olive": return dynamic(day: 0x6E7A0C, night: 0xC6D45A)
         case "graphite": return dynamic(day: 0x555B66, night: 0xB5BAC4)
         case "sky": return dynamic(day: 0x0B7FC2, night: 0x5CC4FF)
+        case "crimson": return dynamic(day: 0xB3123A, night: 0xFF6680)
+        case "raspberry": return dynamic(day: 0xB0285F, night: 0xFF7AAE)
+        case "rose": return dynamic(day: 0xD9577F, night: 0xFFA3BF)
+        case "plum": return dynamic(day: 0x8E3A80, night: 0xE08AD2)
+        case "purple": return dynamic(day: 0x9B30C8, night: 0xD58CFF)
+        case "orchid": return dynamic(day: 0xB04FC0, night: 0xEBA3F3)
+        case "lavender": return dynamic(day: 0x7A6BD1, night: 0xB9AEFF)
+        case "grape": return dynamic(day: 0x5E2E91, night: 0xA987E6)
+        case "navy": return dynamic(day: 0x23408E, night: 0x8CA6F0)
+        case "cobalt": return dynamic(day: 0x0047AB, night: 0x6E9BFF)
+        case "cornflower": return dynamic(day: 0x4F7BD9, night: 0x9DBBFF)
+        case "denim": return dynamic(day: 0x3E5F8A, night: 0x93B4DE)
+        case "emerald": return dynamic(day: 0x1E8A4C, night: 0x5ED68E)
+        case "forest": return dynamic(day: 0x2F6B32, night: 0x82C98A)
+        case "lime": return dynamic(day: 0x5C9A0A, night: 0xA8E05A)
+        case "moss": return dynamic(day: 0x5E6B3A, night: 0xB4C27E)
+        case "lemon": return dynamic(day: 0x8F8200, night: 0xF2E25A)
+        case "rust": return dynamic(day: 0xA8461C, night: 0xF08F63)
+        case "mocha": return dynamic(day: 0x6B4A3A, night: 0xC9A08E)
+        case "sand": return dynamic(day: 0x9C7B4E, night: 0xDDC08F)
         default: return dynamic(day: 0x555B66, night: 0xB5BAC4)
         }
     }
@@ -48,8 +71,17 @@ enum Palette {
     static let news = colour(named: "pink")
     static let remove = colour(named: "red")
     static let search = colour(named: "sky")
+    /// The Open button of a link: full green (his pick).
+    static let open = colour(named: "green")
 
-    /// The colour Finder shows for a tag. A tag without a colour is graphite.
+    /// The colour of a tag everywhere in the app: its Finder colour; a tag with no colour in Finder gets a
+    /// colour of the palette picked by its name (always the same one for the same name). Never grey, never teal.
+    static func tag(name: String, colour: TagColour) -> Color {
+        if colour != .none { return tag(colour) }
+        return Palette.colour(named: groupColours[Picks.stableIndex(of: name, count: groupColours.count)])
+    }
+
+    /// The colour Finder shows for a tag.
     static func tag(_ colour: TagColour) -> Color {
         switch colour {
         case .none: return Palette.colour(named: "graphite")
@@ -78,10 +110,24 @@ struct ColourSquare: View {
     }
 }
 
-/// The key of a button, shown small inside it.
+/// The key of a button, shown small and grey inside it.
 struct KeyHint: View {
     let key: String
     var body: some View {
-        Text(key).font(.caption).opacity(0.7)
+        Text(key).font(.caption).opacity(0.7).accessibilityHidden(true)
+    }
+}
+
+/// A button's words with its key in grey after them: "Rename ⌘E".
+struct KeyLabel: View {
+    let title: String
+    var symbol: String? = nil
+    let key: String
+    var body: some View {
+        HStack(spacing: 4) {
+            if let symbol { Image(systemName: symbol) }
+            Text(title)
+            KeyHint(key: key)
+        }
     }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the AMS File Mate app icon: flat calm blue squircle, a white hand-drawn folder with a tag on it.
-24-point grid, one 1.9 stroke with round ends, no fill."""
+24-point grid, one thin 1.2 stroke with round ends (1.9 for the small sizes), no fill. Thinner since 0.2."""
 import math, os, shutil, subprocess, tempfile, random
 from PIL import Image, ImageDraw
 
@@ -61,7 +61,7 @@ def render(stroke):
         arc(x0 + rad, y0 + rad, rad, 180, 270); line((x0 + rad, y0), (x1 - rad, y0))
 
     # the folder: a tab on the left, the body below
-    line((3.0, 8.0), (3.0, 17.5)); arc(4.5, 17.5, 1.5, 180, 90)
+    line((3.0, 7.5), (3.0, 17.5)); arc(4.5, 17.5, 1.5, 180, 90)
     line((4.5, 19.0), (19.5, 19.0)); arc(19.5, 17.5, 1.5, 90, 0)
     line((21.0, 17.5), (21.0, 10.0)); arc(19.5, 10.0, 1.5, 0, -90)
     line((19.5, 8.5), (12.0, 8.5)); line((12.0, 8.5), (10.0, 6.0))
@@ -72,8 +72,8 @@ def render(stroke):
     arc(12.9, 13.9, 0.35, 0, 360)
     return img.resize((1024, 1024), Image.LANCZOS)
 
-img = render(1.9)
-heavy = render(2.5)
+img = render(1.2)
+heavy = render(1.9)
 os.makedirs(os.path.join(ROOT, "Docs"), exist_ok=True)
 os.makedirs(os.path.join(ROOT, "App", "Resources"), exist_ok=True)
 img.save(os.path.join(ROOT, "Docs", "icon-1024.png"))
