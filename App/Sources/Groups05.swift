@@ -301,12 +301,14 @@ struct EarlyReminderPicker05: View {
 }
 
 extension Reminders {
-    /// Plans the reminders of one due date: the one at 9 on the day (identifier `id`, as before 0.5), and the earlier
-    /// one (`id-early`) when one is chosen and still to come.
-    static func planDue05(_ centre: UNUserNotificationCenter, id: String, day: Date, daysBefore: Int, name: String,
-                          dayTitle: String, body: String, userInfo: [String: String]) {
+    /// The reminders of one due date: the one at 9 on the day (identifier `id`, as before 0.5), and the earlier
+    /// one (`id-early`) when one is chosen and still to come. Each with the moment it comes, so the caller can keep
+    /// the soonest ones (macOS keeps only 64 waiting reminders per app).
+    static func dueRequests05(id: String, day: Date, daysBefore: Int, name: String,
+                              dayTitle: String, body: String, userInfo: [String: String]) -> [(at: Date, request: UNNotificationRequest)] {
         let cal = Calendar.current
-        guard let at9 = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day) else { return }
+        guard let at9 = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day) else { return [] }
+        var out: [(at: Date, request: UNNotificationRequest)] = []
         if daysBefore > 0, let early = EarlyReminder.moments(due: day, daysBefore: daysBefore).first(where: { $0 < at9 }) {
             let content = UNMutableNotificationContent()
             content.title = daysBefore == 1 ? "Due tomorrow: \(name)" : "Due in \(daysBefore) days: \(name)"
@@ -314,10 +316,10 @@ extension Reminders {
             content.userInfo = userInfo
             content.sound = .default
             let parts = cal.dateComponents([.year, .month, .day, .hour, .minute], from: early)
-            centre.add(UNNotificationRequest(identifier: id + "-early", content: content,
-                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            out.append((early, UNNotificationRequest(identifier: id + "-early", content: content,
+                                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))))
         }
-        guard at9 > Date().addingTimeInterval(-60) else { return }
+        guard at9 > Date().addingTimeInterval(-60) else { return out }
         let when = at9 < Date() ? Date().addingTimeInterval(5) : at9
         let content = UNMutableNotificationContent()
         content.title = dayTitle
@@ -325,8 +327,9 @@ extension Reminders {
         content.userInfo = userInfo
         content.sound = .default
         let parts = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: when)
-        centre.add(UNNotificationRequest(identifier: id, content: content,
-                                         trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        out.append((when, UNNotificationRequest(identifier: id, content: content,
+                                                trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))))
+        return out
     }
 }
 
@@ -513,13 +516,18 @@ final class CalendarLink05: ObservableObject {
     /// the Calendar work runs off the main thread.
     func sync(_ model: AppModel) {
         guard Self.on, !model.isDemo, EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
+        // Only from a library that is up to date: when another Mac saved meanwhile, coming to the front joins that in
+        // first (then syncs); when the file cannot be read, nothing is synced.
+        guard !model.store.readOnly, !model.store.changedOnDisk() else { return }
+        // Items are taken away only when the library really loaded (no problem with its file).
+        let mayRemove = model.storeProblem == nil
         let items = model.library.calendarItems().map {
             CalendarWorker05.Item(key: $0.key, title: $0.title, day: Calendar.current.startOfDay(for: $0.day), detail: $0.detail)
         }
-        let signature = items.map { "\($0.key)|\($0.day.timeIntervalSince1970)|\($0.title)|\($0.detail)" }.sorted().joined(separator: "\n")
+        let signature = items.map { "\($0.key)|\($0.day.timeIntervalSince1970)|\($0.title)|\($0.detail)" }.sorted().joined(separator: "\n") + "|\(mayRemove)"
         guard signature != lastSignature else { return }
         lastSignature = signature
-        worker.sync(items) { problem in
+        worker.sync(items, mayRemove: mayRemove) { problem in
             Task { @MainActor in
                 self.problem = problem
                 if problem != nil { self.lastSignature = nil }
@@ -558,14 +566,47 @@ final class CalendarWorker05: @unchecked Sendable {
         return k.isEmpty ? nil : k
     }
 
-    /// The own calendar: by its kept identifier, else by its name; made when asked to and missing.
+    /// Calendars that carry the own calendar's name and may be changed.
+    private func namedCalendars() -> [EKCalendar] {
+        store.calendars(for: .event).filter {
+            $0.title == CalendarLink05.calendarName && $0.allowsContentModifications && $0.type != .subscription && $0.type != .birthday
+        }
+    }
+
+    /// Every event in a calendar this app can see (a window of 4 years back and 4 ahead; EventKit asks in 4-year pieces).
+    private func events(in cal: EKCalendar) -> [EKEvent] {
+        let now = Date(), span: TimeInterval = 4 * 365 * 86400
+        return store.events(matching: store.predicateForEvents(withStart: now.addingTimeInterval(-span), end: now, calendars: [cal]))
+            + store.events(matching: store.predicateForEvents(withStart: now, end: now.addingTimeInterval(span), calendars: [cal]))
+    }
+
+    /// The own calendar: by its name (and when two Macs each made one, the one holding the most of this app's items,
+    /// then the first by identifier); made when asked to and missing. Duplicates lose this app's items, and an
+    /// emptied duplicate that held nothing else is taken away.
     private func ownCalendar(create: Bool) throws -> EKCalendar? {
         let d = UserDefaults.standard
-        if let id = d.string(forKey: idKey), let c = store.calendar(withIdentifier: id), c.title == CalendarLink05.calendarName { return c }
-        if let c = store.calendars(for: .event).first(where: {
-            $0.title == CalendarLink05.calendarName && $0.allowsContentModifications && $0.type != .subscription && $0.type != .birthday
-        }) {
-            d.set(c.calendarIdentifier, forKey: idKey); return c
+        var named = namedCalendars()
+        if named.isEmpty, create {
+            // Another Mac may have made it already: let the calendar accounts catch up before making one.
+            store.refreshSourcesIfNecessary()
+            named = namedCalendars()
+        }
+        if named.count == 1 { d.set(named[0].calendarIdentifier, forKey: idKey); return named[0] }
+        if named.count > 1 {
+            let counted = named.map { c -> (EKCalendar, [EKEvent]) in (c, events(in: c)) }
+            let ours: ([EKEvent]) -> Int = { $0.filter { Self.key(of: $0.url) != nil }.count }
+            let keep = counted.max { l, r in
+                let a = ours(l.1), b = ours(r.1)
+                return a != b ? a < b : l.0.calendarIdentifier > r.0.calendarIdentifier
+            }!.0
+            for (c, evs) in counted where c.calendarIdentifier != keep.calendarIdentifier {
+                let mine = evs.filter { Self.key(of: $0.url) != nil }
+                for e in mine { try store.remove(e, span: .thisEvent, commit: false) }
+                if mine.count == evs.count { try store.removeCalendar(c, commit: false) }
+            }
+            try store.commit()
+            d.set(keep.calendarIdentifier, forKey: idKey)
+            return keep
         }
         guard create else { return nil }
         var sources: [EKSource] = []
@@ -587,7 +628,7 @@ final class CalendarWorker05: @unchecked Sendable {
         throw lastError ?? NSError(domain: "AMSFileMate", code: 1, userInfo: [NSLocalizedDescriptionKey: "No calendar account on this Mac takes a new calendar."])
     }
 
-    func sync(_ items: [Item], done: @escaping @Sendable (String?) -> Void) {
+    func sync(_ items: [Item], mayRemove: Bool, done: @escaping @Sendable (String?) -> Void) {
         queue.async {
             do {
                 guard let cal = try self.ownCalendar(create: true) else { done(nil); return }
@@ -626,7 +667,11 @@ final class CalendarWorker05: @unchecked Sendable {
                     kept.append((item.key, e))
                 }
                 let wanted = Set(items.map(\.key))
-                for (k, e) in found where !wanted.contains(k) { try self.store.remove(e, span: .thisEvent, commit: false) }
+                if mayRemove {
+                    for (k, e) in found where !wanted.contains(k) { try self.store.remove(e, span: .thisEvent, commit: false) }
+                } else {
+                    for (k, e) in found where !wanted.contains(k) { kept.append((k, e)) }
+                }
                 for e in extra { try self.store.remove(e, span: .thisEvent, commit: false) }
                 try self.store.commit()
                 var newMap: [String: String] = [:]
