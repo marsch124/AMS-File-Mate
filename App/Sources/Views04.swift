@@ -21,6 +21,8 @@ struct CalendarPage: View {
         /// The real due date (not a later return of a repeating one).
         let isNext: Bool
         let open: () -> Void
+        /// 0.4.1: marks the due day done (only on the real due date, not on a later return).
+        let done: () -> Void
     }
 
     var body: some View {
@@ -28,7 +30,7 @@ struct CalendarPage: View {
         let items = itemsByDay(in: month)
         VStack(alignment: .leading, spacing: 6) {
             PageHeading(title: "Calendar", symbol: "calendar", colour: Palette.calendar,
-                        subtitle: "Every due file and group on its day. Click one to open it. A repeating one shows each time it comes back.") {
+                        subtitle: "Every due file and group on its day. Click one to open it; click its tick to mark it done. A repeating one shows each time it comes back.") {
                 Button { step(-1) } label: { KeyLabel(title: "Back", symbol: "chevron.left", key: "⌘[") }
                     .keyboardShortcut("[", modifiers: .command).accessibilityIdentifier("calBack")
                 Button { model.calendarMonth = Date() } label: { KeyLabel(title: "Today", key: "⌘T") }
@@ -85,22 +87,35 @@ struct CalendarPage: View {
                 .padding(.horizontal, 4)
                 .background(Capsule().fill(today ? Palette.calendar : .clear))
             ForEach(items.prefix(3)) { item in
-                Button(action: item.open) {
-                    HStack(spacing: 2) {
-                        Image(systemName: item.symbol).font(.system(size: 9))
-                        Text(item.name).lineLimit(1)
-                        if item.repeats { Image(systemName: "repeat").font(.system(size: 8)) }
+                HStack(spacing: 1) {
+                    Button(action: item.open) {
+                        HStack(spacing: 2) {
+                            Image(systemName: item.symbol).font(.system(size: 9))
+                            Text(item.name).lineLimit(1)
+                            if item.repeats { Image(systemName: "repeat").font(.system(size: 8)) }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .font(.caption2)
-                    .foregroundStyle(item.colour)
-                    .opacity(item.isNext ? 1 : 0.65)
-                    .padding(.horizontal, 3).padding(.vertical, 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(item.colour.opacity(item.isNext ? 0.16 : 0.07)))
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .help(item.isNext ? "Due on this day. Click to open." : "Comes back on this day (repeating). Click to open.")
+                    // 0.4.1: the tick marks the due day done (only on the real due date).
+                    if item.isNext {
+                        Button(action: item.done) {
+                            Image(systemName: "checkmark.circle").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.due)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).focusable(false)
+                        .help(item.repeats ? "Done: the date moves on to the next one." : "Done: the due date goes.")
+                        .accessibilityLabel("Done").accessibilityIdentifier("calDone-\(item.name)")
+                    }
                 }
-                .buttonStyle(.plain)
-                .help(item.isNext ? "Due on this day. Click to open." : "Comes back on this day (repeating). Click to open.")
+                .font(.caption2)
+                .foregroundStyle(item.colour)
+                .opacity(item.isNext ? 1 : 0.65)
+                .padding(.horizontal, 3).padding(.vertical, 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 3).fill(item.colour.opacity(item.isNext ? 0.16 : 0.07)))
             }
             if items.count > 3 { Text("+ \(items.count - 3) more").font(.caption2).foregroundStyle(.secondary) }
             Spacer(minLength: 0)
@@ -118,7 +133,8 @@ struct CalendarPage: View {
             for d in g.repeats.days(from: due, anchor: g.repeatFrom, in: month) {
                 out[cal.component(.day, from: d), default: []].append(Item(
                     id: "g\(g.id)\(d)", name: g.name, colour: Palette.colour(named: g.colour), symbol: g.symbol,
-                    repeats: g.repeats != .never, isNext: cal.isDate(d, inSameDayAs: due)) { model.search = ""; model.page = .group(g.id) })
+                    repeats: g.repeats != .never, isNext: cal.isDate(d, inSameDayAs: due), open: { model.search = ""; model.page = .group(g.id) },
+                    done: { model.markDone(group: g.id) }))
             }
         }
         for r in model.library.dueFiles {
@@ -126,7 +142,8 @@ struct CalendarPage: View {
             for d in r.repeats.days(from: due, anchor: r.repeatFrom, in: month) {
                 out[cal.component(.day, from: d), default: []].append(Item(
                     id: "f\(r.id)\(d)", name: r.name, colour: Palette.due, symbol: "doc",
-                    repeats: r.repeats != .never, isNext: cal.isDate(d, inSameDayAs: due)) { model.detailsPaths = [r.path] })
+                    repeats: r.repeats != .never, isNext: cal.isDate(d, inSameDayAs: due), open: { model.detailsPaths = [r.path] },
+                    done: { model.markDone(path: r.path) }))
             }
         }
         return out

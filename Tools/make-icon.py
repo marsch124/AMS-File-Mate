@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the AMS File Mate app icon: flat calm blue squircle, a white hand-drawn folder with a tag on it.
-24-point grid, one thin 1.2 stroke with round ends (1.9 for the small sizes), no fill. Thinner since 0.2."""
+24-point grid, one thin 0.55 stroke with round ends (1.2 for the small sizes); the tag filled bright blue (0.4.1)."""
 import math, os, shutil, subprocess, tempfile, random
 from PIL import Image, ImageDraw
 
@@ -9,6 +9,10 @@ SS = 4
 S = 1024 * SS
 BLUE = (0x2F, 0x5D, 0x9E, 255)
 WHITE = (255, 255, 255, 255)
+# 0.4.1: the tag in a brighter blue, so it pops (his ask). STYLE: "lines" = the tag drawn in bright blue,
+# "filled" = the tag filled bright blue with its white line.
+BRIGHT = (0x5C, 0xB8, 0xFF, 255)
+STYLE = os.environ.get("ICON_STYLE", "filled")
 
 def render(stroke):
     random.seed(7)
@@ -25,14 +29,15 @@ def render(stroke):
     ImageDraw.Draw(mask).polygon(pts, fill=255)
     img.paste(Image.new("RGBA", (S, S), BLUE), (0, 0), mask)
 
-    scale = 620 * SS / 24
+    scale = 760 * SS / 24   # larger inside since 0.4.1 (was 620)
     ox, oy = S / 2 - 12.0 * scale, S / 2 - 12.6 * scale
     P = lambda x, y: (ox + x * scale, oy + y * scale)
     r = stroke * scale / 2
     step = 1.5 * SS
 
+    ink = [WHITE]
     def dab(pt):
-        d.ellipse([pt[0] - r, pt[1] - r, pt[0] + r, pt[1] + r], fill=WHITE)
+        d.ellipse([pt[0] - r, pt[1] - r, pt[0] + r, pt[1] + r], fill=ink[0])
 
     def line(a, b):
         (ax, ay), (bx, by) = P(*a), P(*b)
@@ -67,13 +72,25 @@ def render(stroke):
     line((19.5, 8.5), (12.0, 8.5)); line((12.0, 8.5), (10.0, 6.0))
     line((10.0, 6.0), (4.5, 6.0)); arc(4.5, 7.5, 1.5, 270, 180)
     # the tag on it
+    tag = [(8.0, 11.6), (13.4, 11.6), (16.2, 13.9), (13.4, 16.2), (8.0, 16.2)]
+    if STYLE == "filled":
+        d.polygon([P(*q) for q in tag], fill=BRIGHT)
+    else:
+        ink[0] = BRIGHT
     line((8.0, 11.6), (13.4, 11.6)); line((13.4, 11.6), (16.2, 13.9))
     line((16.2, 13.9), (13.4, 16.2)); line((13.4, 16.2), (8.0, 16.2)); line((8.0, 16.2), (8.0, 11.6))
-    arc(12.9, 13.9, 0.35, 0, 360)
+    if STYLE == "filled":
+        ink[0] = BLUE
+        d.ellipse([P(12.9 - 0.45, 13.9 - 0.45)[0], P(12.9 - 0.45, 13.9 - 0.45)[1], P(12.9 + 0.45, 13.9 + 0.45)[0], P(12.9 + 0.45, 13.9 + 0.45)[1]], fill=WHITE)
+    else:
+        arc(12.9, 13.9, 0.35, 0, 360)
+    ink[0] = WHITE
     return img.resize((1024, 1024), Image.LANCZOS)
 
-img = render(1.2)
-heavy = render(1.9)
+img = render(0.55)    # thinner since 0.4.1 (was 1.2)
+heavy = render(1.2)   # the small sizes (was 1.9)
+if os.environ.get("ICON_PREVIEW"):
+    img.save(os.environ["ICON_PREVIEW"]); raise SystemExit
 os.makedirs(os.path.join(ROOT, "Docs"), exist_ok=True)
 os.makedirs(os.path.join(ROOT, "App", "Resources"), exist_ok=True)
 img.save(os.path.join(ROOT, "Docs", "icon-1024.png"))

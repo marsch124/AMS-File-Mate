@@ -411,6 +411,21 @@ folders).
 - Tests: `swift test --package-path Core` (rules, joining two Macs, storage, tags on a real temporary file; since 0.2
   `PicksTests`: latest 5, a tag's stable colour, what Rename selects, filtering by typing).
 
+## Added in 0.4.1
+
+**Calendar Done tick**: each Calendar item on its real due day (not the paler later returns of a repeating one) has a
+small `checkmark.circle` (due colour) at its trailing end; a click calls `markDone(path:)` / `markDone(group:)` — the
+same as the Done button (repeating: next date counted from `repeatFrom`; single: the date goes; one Undo step;
+reminders planned again). The page's subtitle says "click its tick to mark it done"; hover: "Done: …".
+
+**Finder right-click "File Mate: tag set…"**: a second Service (`NSMessage: tagSetFileMate`, same port, `public.item`,
+on by default). It pops an `NSMenu` at the mouse (`TagSetMenu`): a grey first line "Put a tag set on <name>" /
+"… on N files"; a grey line when some files are outside iCloud Drive (they are left as they are; the Mac's own top
+folders count as outside); every live tag set by name with its tags and group in small grey letters (hover: the same);
+Cancel. No tag sets: "No tag sets yet. Make one in AMS File Mate › Tags." A click runs `apply(set:to:)` (one Undo step,
+tags added, group joined), shows the line in the window and a Mac notification "Tag set put on — <set> is on N files.".
+Like the other item, it starts the app when it is not open.
+
 ## Added in 0.4 (every detail)
 
 His 19 picks of 16 Dec 2026 (the 20th, older versions of a file, was not picked).

@@ -126,6 +126,7 @@ enum GuideData {
             GuideLine(3, "Linked from: files that link to this one."),
             GuideLine(4, "Tick box (⌘K) starts a tick list in the note; Dictate (⇧⌘D) lets you speak it."),
             GuideLine(5, "Tag sets: one click puts several tags and a group on."),
+            GuideLine("In Finder, right-click files › File Mate: tag set… shows your tag sets at the mouse; a click puts one on, no panel needed."),
             GuideLine("Note › Template puts in a ready text, such as Invoice."),
             GuideLine("Further down, Due date (⇧⌘U): a reminder at 9 that morning. Once, every month or every year; Done moves it on."),
             GuideLine(6, "Nothing changes until Save (⌘↩). Cancel (Esc) leaves all as it was."),
@@ -136,6 +137,7 @@ enum GuideData {
             GuideLine(1, "Every due file and group on its day; today is marked. Click one to open it."),
             GuideLine(2, "The repeat mark: it comes back every month or every year; later times show paler."),
             GuideLine(3, "Back (⌘[), Today (⌘T) and Next (⌘]) turn the months."),
+            GuideLine("The small tick at the end of an item marks it done: a repeating one moves on, a single one loses its date."),
         ], marks: [(1, 0.82, 0.61), (2, 0.29, 0.75), (3, 0.84, 0.17)]),
         GuidePart(title: "Go to (⌘K)", symbol: "arrow.right.circle.fill", colour: Palette.jump, picture: "guide-jump", lines: [
             GuideLine("⌘K, or Go to beside the search, opens a box: type part of a name."),
@@ -160,6 +162,7 @@ enum GuideData {
         GuideSign(DueMark(due: Date().addingTimeInterval(5 * 86_400)), "Due on this day. \"Overdue\" in bold: the day has passed."),
         GuideSign(RepeatMark(), "The repeat mark: the due date comes back every month or every year."),
         GuideSign(DoneButton(repeats: .month) {}, "Done: a repeating due date moves on to the next one; a single one goes."),
+        GuideSign(Image(systemName: "checkmark.circle").foregroundStyle(Palette.due), "The small tick on a Calendar item: the same as Done, for that file or group."),
         GuideSign(Text("Car").font(.caption2).foregroundStyle(Palette.colour(named: "blue")).padding(.horizontal, 3)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Palette.colour(named: "blue").opacity(0.16))),
                   "On the calendar: due that day. A paler one: a repeating date coming back."),
@@ -193,6 +196,16 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.4.1", date: "16 December 2026", sections: [
+            (heading: "New", items: [
+                "Calendar: each due file and group has a small tick at its end. Click it to mark the day done: a repeating one moves on to its next date, a single one loses its date. ⌘Z takes it back.",
+                "Finder: a second right-click item, File Mate: tag set…. It shows your tag sets right at the mouse, each with its tags and group in grey. One click puts the whole set on the files you clicked; a short message says it is done.",
+                "Files outside iCloud Drive are left as they are, and the menu says how many. With no tag sets yet, it says where to make one (Tags page).",
+            ]),
+            (heading: "Changed", items: [
+                "How it works: the Calendar part and the Details part say how to use the two new things. Signs in this app adds the Calendar's small tick.",
+            ]),
+        ]),
         Release(version: "0.4", date: "16 December 2026", sections: [
             (heading: "New: due dates", items: [
                 "A group with a due date shows it on its tile, on the start page and the Groups page (Overdue when the day has passed).",

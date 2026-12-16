@@ -3,6 +3,7 @@ import AppKit
 import Carbon.HIToolbox
 import ServiceManagement
 import Quartz
+import UserNotifications
 import FileMateCore
 
 @main
@@ -74,6 +75,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openFileMate(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
         panel.show(for: urls)
+    }
+
+    /// 0.4.1: Finder › right-click › File Mate: tag set…: a small menu of the tag sets at the mouse;
+    /// a click puts that set's tags (and its group) on the files clicked on. Files outside iCloud Drive are left out.
+    @objc func tagSetFileMate(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        TagSetMenu.shared.show(for: urls)
     }
 
     /// The window can be closed; the app stays, so the Finder key keeps working.
@@ -417,5 +425,83 @@ enum EditKeys {
         } else {
             NSSound.beep()
         }
+    }
+}
+
+
+// MARK: - Finder's right-click "File Mate: tag set…" (0.4.1)
+
+/// The small menu of tag sets that Finder's second right-click item opens at the mouse.
+@MainActor
+final class TagSetMenu: NSObject {
+    static let shared = TagSetMenu()
+    private var paths: [String] = []
+    private var outside = 0
+
+    func show(for urls: [URL]) {
+        let model = AppModel.shared
+        paths = []; outside = 0
+        for u in urls {
+            if let p = model.path(of: u), !p.isEmpty, !model.isFixed(p) { paths.append(p) } else { outside += 1 }
+        }
+        let sets = model.library.liveTagSets
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let head = NSMenuItem(title: paths.isEmpty ? "No file here is in iCloud Drive" :
+                                (paths.count == 1 ? "Put a tag set on \((paths[0] as NSString).lastPathComponent)" : "Put a tag set on \(paths.count) files"),
+                              action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
+        if outside > 0 && !paths.isEmpty {
+            let note = NSMenuItem(title: outside == 1 ? "1 file is not in iCloud Drive and stays as it is" : "\(outside) files are not in iCloud Drive and stay as they are",
+                                  action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            menu.addItem(note)
+        }
+        menu.addItem(.separator())
+        if sets.isEmpty {
+            let none = NSMenuItem(title: "No tag sets yet. Make one in AMS File Mate › Tags.", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
+        } else {
+            for set in sets {
+                let group = set.group.flatMap { id in model.library.activeGroups.first { $0.id == id }?.name }
+                let item = NSMenuItem(title: set.name, action: #selector(pick(_:)), keyEquivalent: "")
+                item.target = self
+                item.isEnabled = !paths.isEmpty
+                item.representedObject = set.id.uuidString
+                item.toolTip = (set.tags + (group.map { ["group " + $0] } ?? [])).joined(separator: ", ")
+                item.image = NSImage(systemSymbolName: "tag.circle", accessibilityDescription: nil)
+                let words = set.tags.joined(separator: " + ") + (group.map { " · group \($0)" } ?? "")
+                item.attributedTitle = NSAttributedString(string: set.name + "   ", attributes: [.font: NSFont.menuFont(ofSize: 0)])
+                    .appending(NSAttributedString(string: words, attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+                menu.addItem(item)
+            }
+        }
+        menu.addItem(.separator())
+        let cancel = NSMenuItem(title: "Cancel", action: nil, keyEquivalent: "")
+        cancel.isEnabled = true
+        menu.addItem(cancel)
+        NSApp.activate(ignoringOtherApps: true)
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    @objc private func pick(_ sender: NSMenuItem) {
+        let model = AppModel.shared
+        guard let raw = sender.representedObject as? String, let id = UUID(uuidString: raw),
+              let set = model.library.liveTagSets.first(where: { $0.id == id }), !paths.isEmpty else { return }
+        model.apply(set: set, to: paths)
+        let words = paths.count == 1 ? "\(set.name) is on \((paths[0] as NSString).lastPathComponent)." : "\(set.name) is on \(paths.count) files."
+        model.say(words, undo: true)
+        let content = UNMutableNotificationContent()
+        content.title = "Tag set put on"
+        content.body = words
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "tagset-\(UUID().uuidString)", content: content, trigger: nil))
+    }
+}
+
+private extension NSAttributedString {
+    func appending(_ other: NSAttributedString) -> NSAttributedString {
+        let m = NSMutableAttributedString(attributedString: self); m.append(other); return m
     }
 }
