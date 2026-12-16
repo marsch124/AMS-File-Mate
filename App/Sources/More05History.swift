@@ -96,7 +96,8 @@ struct HistoryRow: View {
                 .help(entry.kind.word05).accessibilityLabel(entry.kind.word05)
             Text(entry.words).lineLimit(1)
             ForEach(entry.paths.prefix(3), id: \.self) { path in fileButton(path) }
-            if entry.paths.count > 3 { Text("and \(entry.paths.count - 3) more").font(.callout).foregroundStyle(.secondary).fixedSize() }
+            // A long step keeps only its first 200 files (its words say how many): then "and more".
+            if entry.paths.count > 3 { Text(entry.paths.count >= History.mostPaths ? "and more" : "and \(entry.paths.count - 3) more").font(.callout).foregroundStyle(.secondary).fixedSize() }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 1)

@@ -10,6 +10,12 @@ final class History {
     static let shared = History()
     private(set) var log = HistoryLog()
     private var file: URL?
+    /// A write is waiting (at most one a second, in the background).
+    private var writePending = false
+    private var quitWatch: NSObjectProtocol?
+    private static let writer = DispatchQueue(label: "History05.write", qos: .utility)
+    /// At most this many paths are kept in one line; its words say the full count.
+    static let mostPaths = 200
 
     func start(demo: Bool) {
         let fm = FileManager.default
@@ -19,11 +25,45 @@ final class History {
         file = folder.appendingPathComponent("history.json")
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         if let file, let data = try? Data(contentsOf: file), let l = try? d.decode(HistoryLog.self, from: data) { log = l }
+        if quitWatch == nil {
+            quitWatch = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { History.shared.flush() }
+            }
+        }
     }
 
     func add(_ e: HistoryEntry) {
+        var e = e
+        let n = e.paths.count
+        if n > Self.mostPaths {
+            if !e.words.contains(n.formatted()) && !e.words.contains(String(n)) { e.words += " (\(n.formatted()) files)" }
+            e.paths = Array(e.paths.prefix(Self.mostPaths))
+        }
         log.add(e)
-        guard let file else { return }
+        guard file != nil, !writePending else { return }
+        writePending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            MainActor.assumeIsolated { self?.writeSoon() }
+        }
+    }
+
+    /// Writes a copy of the log in the background.
+    private func writeSoon() {
+        guard writePending, let file else { return }
+        writePending = false
+        let copy = log
+        Self.writer.async { Self.write(copy, to: file) }
+    }
+
+    /// The app quits: a waiting write is done now.
+    func flush() {
+        guard writePending, let file else { return }
+        writePending = false
+        let copy = log
+        Self.writer.sync { Self.write(copy, to: file) }
+    }
+
+    nonisolated private static func write(_ log: HistoryLog, to file: URL) {
         let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
         if let data = try? enc.encode(log) { try? data.write(to: file, options: .atomic) }
     }

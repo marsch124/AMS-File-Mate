@@ -71,15 +71,32 @@ final class FollowFinder05: ObservableObject {
 
     private func stop() { timer?.invalidate(); timer = nil }
 
+    /// A question to Finder is on its way: the next tick waits for it.
+    private var asking = false
+
     private func tick() {
-        guard let panel, case .details(let draft)? = panel.state.content, on else { stop(); return }
+        guard let panel, case .details? = panel.state.content, on else { stop(); return }
         guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { stop(); return }
-        guard case .files(let urls) = FinderSelection.read() else { return }
+        guard !asking else { return }
+        asking = true
+        // Off the main thread; a big selection: only its first 500 files.
+        FinderSelection.readInBackground(limit: 500) { result in
+            let me = FollowFinder05.shared
+            me.asking = false
+            me.apply(result)
+        }
+    }
+
+    private func apply(_ result: FinderSelection.Result) {
+        guard let panel, case .details(let draft)? = panel.state.content, on, timer != nil else { return }
+        guard case .files(let urls) = result else { return }
         let model = AppModel.shared
         let paths = urls.compactMap { model.path(of: $0) }.filter { !$0.isEmpty }
         // Nothing selected, or nothing in iCloud Drive: the panel keeps what it shows.
         guard !paths.isEmpty else { return }
-        if Set(paths) == Set(draft.paths) { waiting = false; return }
+        let now = Set(paths), shown = Set(draft.paths)
+        // Only the first 500 were asked for: the same big selection still shows (the panel keeps all of it).
+        if now == shown || (urls.count >= 500 && now.isSubset(of: shown)) { waiting = false; return }
         if draft.hasChanges05(model) { waiting = true; return }
         waiting = false
         draft.cancel(in: model)
@@ -94,7 +111,7 @@ extension DetailsDraft {
         guard single else { return false }
         if links != initialLinks || note != initialNote { return true }
         let r = model.library.record(forPath: paths[0])
-        return due != r?.due || (due != nil && repeats != (r?.repeats ?? .never))
+        return due != r?.due || (due != nil && (repeats != (r?.repeats ?? .never) || remindDays != (r?.remindDaysBefore ?? 0)))
     }
 }
 

@@ -41,6 +41,25 @@ enum Contacts05 {
             return .cards(out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
         }.value
     }
+
+    /// The card's identifier on this Mac: a card's identifier can differ on another Mac, so on a miss the card
+    /// is found by its name. Nothing found (or no access): the identifier kept with the link.
+    static func cardID(_ id: String, name: String) async -> String {
+        guard CNContactStore.authorizationStatus(for: .contacts) == .authorized else { return id }
+        return await Task.detached(priority: .userInitiated) { () -> String in
+            let store = CNContactStore()
+            let keys: [CNKeyDescriptor] = [CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
+                                           CNContactOrganizationNameKey as CNKeyDescriptor]
+            if (try? store.unifiedContact(withIdentifier: id, keysToFetch: [CNContactIdentifierKey as CNKeyDescriptor])) != nil { return id }
+            let found = (try? store.unifiedContacts(matching: CNContact.predicateForContacts(matchingName: name), keysToFetch: keys)) ?? []
+            let exact = found.first { c in
+                var n = CNContactFormatter.string(from: c, style: .fullName) ?? ""
+                if n.isEmpty { n = c.organizationName }
+                return n.localizedCaseInsensitiveCompare(name) == .orderedSame
+            }
+            return (exact ?? found.first)?.identifier ?? id
+        }.value
+    }
 }
 
 /// "+ Person" in the Links part of Details: a searchable list of the cards in Contacts.
@@ -250,7 +269,10 @@ struct PersonPage: View {
                     .keyboardShortcut("[", modifiers: .command)
                 if !model.isDemo {
                     Button {
-                        if let problem = LinkLook.open(FileLink(kind: .person, target: id, title: name), model: model) { model.say(problem, error: true) }
+                        Task {
+                            let card = await Contacts05.cardID(id, name: name)
+                            if let problem = LinkLook.open(FileLink(kind: .person, target: card, title: name), model: model) { model.say(problem, error: true) }
+                        }
                     } label: { Label("Open in Contacts", systemImage: "arrow.up.forward.square") }
                         .accessibilityIdentifier("openContact")
                 }
