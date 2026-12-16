@@ -512,6 +512,20 @@ Plain folder). Shown in folder rows, grid and favourite-folder chips.
 (SCDynamicStoreCopyComputerName) → `Library.saves`. Settings "Your other Macs" (`otherMacs`): "<name> last saved today at
 14:20" / yesterday / date, or "No other Mac has saved yet." (`otherMacsNone`).
 
+**After the two review rounds.** Put-away rules: never on a Desktop that lives in iCloud Drive; skip .part/.crdownload/
+.download/.tmp, empty files, files changed in the last 30 s and files with a .part/.crdownload twin; a name a rule moved in the
+last 7 days is not moved again (Undo sticks; next month's same name goes); a paper just named stays until the next start.
+Automatic runs (put-away rules, name rules) keep an Undo step only when the user has none (they never take its place).
+Name rules: at most 300 files a run, written in the background (tags read again just before), marks move on when all hits
+are written. Join never into a group inside the source (refused in Core, hidden in the menu); tag loops show at the top.
+Calendar: before making the calendar, sources are refreshed; with two "AMS File Mate" calendars the one with most own items
+stays, a duplicate with strictly fewer loses its own items, on a tie nothing is removed, a calendar is never removed
+automatically; no sync while the library is unreadable or the other Mac's save is not merged yet. Reminders: all due
+notifications (files, groups, early, day) in one list by time, the soonest 60 planned. History: ≤ 200 paths per line (the
+words give the full count), written in the background at most once a second, flushed on quit. Follow Finder: the early
+reminder counts as an unsaved change; Finder is asked on the main thread (NSAppleScript), at most 500 files. Contacts:
+an unknown card id falls back to the exact stored name only.
+
 **Screen checks.** `view.screenID(id)` + `Pictures.expect(id, in:)` in the picture run print SCREEN OK / MISSING for
 every new screen (20 checks).
 
