@@ -29,6 +29,7 @@ final class Tags05State: ObservableObject {
     @Published var copied: [String] = []
     /// The name rules are being looked through (one run at a time).
     var nameRulesRunning = false
+    var lastNameRun: Date?
 }
 
 /// One hook in the main window: the sheets of this area.
@@ -162,6 +163,9 @@ extension AppModel {
     func runNameRules05() {
         let state = Tags05State.shared
         guard !library.liveNameRules.isEmpty, !store.readOnly, !state.nameRulesRunning else { return }
+        // A walk through all of iCloud Drive: at most once in 10 minutes (the app comes to the front often).
+        if let last = state.lastNameRun, Date().timeIntervalSince(last) < 600 { return }
+        state.lastNameRun = Date()
         let key = isDemo ? "demoNameRuleChecked" : "nameRuleChecked"
         let checked = UserDefaults.standard.dictionary(forKey: key) as? [String: Date] ?? [:]
         let rules = library.liveNameRules.map { rule -> NameRule in
