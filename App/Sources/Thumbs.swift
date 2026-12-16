@@ -47,8 +47,9 @@ struct Thumb: View {
             }
         }
         .frame(width: size, height: size)
-        .task(id: entry.path) {
-            guard entry.exists, !entry.isFolder else { image = nil; return }
+        .task(id: "\(entry.path)|\(entry.downloaded)") {
+            // A file only in iCloud keeps its plain icon: asking Quick Look for its picture could download it.
+            guard entry.exists, !entry.isFolder, entry.downloaded else { image = nil; return }
             let url = model.url(entry.path)
             if let hit = Thumbs.cached(url, size: size) { image = hit; return }
             image = await Thumbs.make(url, size: size)

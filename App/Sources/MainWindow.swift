@@ -712,7 +712,9 @@ struct FileListPage: View {
                             symbol: "folder.fill", colour: Palette.folders, subtitle: countWords(count)) {
                     if !model.folderPath.isEmpty {
                         Button { model.folderPath = Rules.parent(of: model.folderPath) } label: { KeyLabel(title: "Up", symbol: "arrow.up", key: "⌘↑") }
-                            .keyboardShortcut(.upArrow, modifiers: .command)
+                            .typingSafeKey(.upArrow, modifiers: .command, whileTyping: #selector(NSResponder.moveToBeginningOfDocument(_:))) {
+                                model.folderPath = Rules.parent(of: model.folderPath)
+                            }
                             .accessibilityIdentifier("folderUp")
                     }
                     Button { model.reveal([model.folderPath]) } label: { KeyLabel(title: "Show folder in Finder", symbol: "arrow.up.forward.square", key: "⌥⌘R") }
@@ -785,17 +787,17 @@ struct FileListPage: View {
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 if chosen.count == 1 {
                     Button { model.renaming = chosen[0] } label: { KeyLabel(title: "Rename", symbol: "pencil", key: "⌘E") }
-                        .keyboardShortcut("e", modifiers: .command)
+                        .typingSafeKey("e", modifiers: .command) { model.renaming = chosen[0] }
                         .accessibilityIdentifier("actRename")
                 }
                 Button { FileActions.chooseFolderAndMove(chosen, model: model) } label: { KeyLabel(title: "Move", symbol: "folder", key: "⇧⌘M") }
                     .keyboardShortcut("m", modifiers: [.command, .shift])
                 if let id = groupID {
                     Button { model.setMember(chosen, of: id, member: false); model.tick += 1 } label: { KeyLabel(title: "Take out of group", symbol: "minus.circle", key: "⌥⌘⌫") }
-                        .keyboardShortcut(.delete, modifiers: [.command, .option])
+                        .typingSafeKey(.delete, modifiers: [.command, .option]) { model.setMember(chosen, of: id, member: false); model.tick += 1 }
                 }
                 Button { model.removing = chosen } label: { KeyLabel(title: "Remove", symbol: "trash", key: "⌘⌫") }
-                    .keyboardShortcut(.delete, modifiers: .command)
+                    .typingSafeKey(.delete, modifiers: .command, whileTyping: #selector(NSResponder.deleteToBeginningOfLine(_:))) { model.removing = chosen }
                     .foregroundStyle(Palette.remove).accessibilityIdentifier("actRemove")
                 if chosen.count > 1 { Text("\(chosen.count) selected").font(.caption).foregroundStyle(.secondary).padding(.vertical, 3) }
             }
@@ -915,7 +917,7 @@ struct GroupEditor: View {
             if edit.groupID != nil {
                 Button { askRemove = true } label: { KeyLabel(title: "Remove this group", symbol: "trash", key: "⌘⌫") }
                     .buttonStyle(.link).foregroundStyle(Palette.remove)
-                    .keyboardShortcut(.delete, modifiers: .command)
+                    .typingSafeKey(.delete, modifiers: .command, whileTyping: #selector(NSResponder.deleteToBeginningOfLine(_:))) { askRemove = true }
                     .confirmationDialog("Remove the group \"\(edit.name)\"?", isPresented: $askRemove) {
                         Button("Remove group", role: .destructive) {
                             if let id = edit.groupID { model.library.removeGroup(id: id); model.save() }

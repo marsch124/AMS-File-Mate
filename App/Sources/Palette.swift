@@ -131,3 +131,32 @@ struct KeyLabel: View {
         }
     }
 }
+
+/// A key for a button whose key also means something while typing (⌘⌫ deletes the line, ⌘↑ goes to the start).
+/// While a text box is being typed in, the key does the text box's own thing (or nothing), never the button's —
+/// so ⌘⌫ in the search box can never ask to remove the selected files or take them out of a group.
+struct TypingSafeKey: ViewModifier {
+    let key: KeyEquivalent
+    let modifiers: EventModifiers
+    let whileTyping: Selector?
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.background(
+            Button("") {
+                if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable {
+                    if let whileTyping { editor.doCommand(by: whileTyping) }
+                } else {
+                    action()
+                }
+            }
+            .keyboardShortcut(key, modifiers: modifiers).opacity(0).accessibilityHidden(true)
+        )
+    }
+}
+
+extension View {
+    func typingSafeKey(_ key: KeyEquivalent, modifiers: EventModifiers, whileTyping: Selector? = nil, action: @escaping () -> Void) -> some View {
+        modifier(TypingSafeKey(key: key, modifiers: modifiers, whileTyping: whileTyping, action: action))
+    }
+}

@@ -21,6 +21,12 @@ enum Symbols {
         var seen = Set<String>()
         return names.filter { restricted[$0] == nil && seen.insert($0).inserted }
     }()
+
+    /// The suggested ones first, then all the others: made once, not at every key typed.
+    static let ordered: [String] = {
+        let first = Set(suggested)
+        return suggested + all.filter { !first.contains($0) }
+    }()
 }
 
 /// The picture part of the group editor: a search box and every symbol, the suggested ones first.
@@ -32,7 +38,7 @@ struct SymbolPicker: View {
 
     private var shown: [String] {
         let words = typed.lowercased().split(separator: " ")
-        if words.isEmpty { return Symbols.suggested + Symbols.all.filter { !Symbols.suggested.contains($0) } }
+        if words.isEmpty { return Symbols.ordered }
         return Symbols.all.filter { name in words.allSatisfy { name.contains($0) } }
     }
 
