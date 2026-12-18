@@ -124,7 +124,7 @@ final class AppModel: ObservableObject {
         rootMissing = !fm.fileExists(atPath: root.path)
         loadLibrary()
         History.shared.start(demo: isDemo)
-        if isDemo { Demo.fill(self); Demo.fill05Groups(self); Demo.fill05Tags(self); Demo.fill05Inbox(self); Demo.fill05More(self) }
+        if isDemo { Demo.fill(self); Demo.fill05Groups(self); Demo.fill05Tags(self); Demo.fill05Inbox(self); Demo.fill05More(self); Demo.fill06(self) }
         heal()
         readAllTags()
         loadInboxMemory()
@@ -150,7 +150,9 @@ final class AppModel: ObservableObject {
     }
 
     /// Writes the library now. Says so when it cannot.
-    func save(keepsUndo: Bool = false) {
+    /// Says true when the file was written.
+    @discardableResult
+    func save(keepsUndo: Bool = false) -> Bool {
         if !undoArmed && !keepsUndo { undoStep = nil }
         bookmarks.flush()
         stampThisMac05()
@@ -158,6 +160,7 @@ final class AppModel: ObservableObject {
             try store.save(&library)
             syncCalendar05()
             refreshWidgets05()
+            return true
         } catch LibraryStore.SaveError.newerFormat {
             storeProblem = "Not saved: your groups, notes and links were saved by a newer AMS File Mate on another Mac. Update this Mac's app."
         } catch LibraryStore.SaveError.unreadable {
@@ -165,6 +168,7 @@ final class AppModel: ObservableObject {
         } catch {
             say("Could not save your groups, notes and links: \(error.localizedDescription)", error: true)
         }
+        return false
     }
 
     /// Called when the app comes to the front: picks up what another device saved, and files moved in Finder.
@@ -271,7 +275,11 @@ final class AppModel: ObservableObject {
 
     /// Every tag the app has seen, by name.
     var allTags: [FinderTag] {
-        tagIndex.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        // 0.6: a tag that only saved web links carry counts too (its name is kept in the app, not on a file).
+        var names = Array(tagIndex.keys)
+        let have = Set(names.map { $0.lowercased() })
+        names += library.webLinkTags.filter { !have.contains($0.lowercased()) }
+        return names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
             .map { FinderTag(name: $0, colour: tagColours[$0] ?? .none) }
     }
 

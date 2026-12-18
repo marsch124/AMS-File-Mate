@@ -198,7 +198,7 @@ extension AppModel {
         return TagWork.lookAlikes(Array(tagIndex.keys), uses: uses).filter { !skip.contains(Self.sameKey($0)) }
     }
 
-    var unusedTags: [String] { library.unusedTags(onFiles: Set(tagIndex.keys)) }
+    var unusedTags: [String] { library.unusedTags(onFiles: Set(tagIndex.keys).union(library.webLinkTags)) }
 
     func forgetTags(_ names: [String]) {
         keepUndo(startUndo(names.count == 1 ? "Remove tag name" : "Remove tag names"))

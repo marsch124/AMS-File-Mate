@@ -281,6 +281,7 @@ enum Pictures {
                 await shots05Tags(shot, main: main, panel: panel)
                 await shots05Inbox(shot, main: main, panel: panel)
                 await shots05More(shot, main: main, panel: panel)
+                await shots06(shot, main: main)
                 model.page = .start
                 if let g = model.library.liveGroups.first(where: { $0.name == "Summer house" }) { model.groupEdit = GroupEdit(g) }
                 try? await Task.sleep(nanoseconds: 600_000_000)

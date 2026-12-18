@@ -96,7 +96,7 @@ final class More04Tests: XCTestCase {
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         let data = try e.encode(a)
-        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"format\":4"))
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"format\":5"))
         let back = try d.decode(Library.self, from: data)
         XCTAssertEqual(back.record(forPath: "a.pdf")?.repeats, .year)
         XCTAssertEqual(back.liveTagSets.map(\.name), ["Tax 2026"])

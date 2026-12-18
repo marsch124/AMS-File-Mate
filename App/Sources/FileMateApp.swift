@@ -14,6 +14,7 @@ struct FileMateApp: App {
     var body: some Scene {
         Window("AMS File Mate", id: "main") {
             MainView()
+                .modifier(Links06Sheets())
                 .environmentObject(model)
                 .background(WindowOpenerCatcher())
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -34,6 +35,8 @@ struct FileMateApp: App {
                 Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
             }
+            // 0.6: ⌘V with a web link copied opens the link sheet; Edit › Paste Link does the same.
+            PasteCommands06(model: model)
             CommandMenu("Group") {
                 let id: UUID? = { if case .group(let id) = model.page, model.search.isEmpty { return id }; return nil }()
                 Button("Make One PDF of Its PDFs…") { if let id { model.combinePDFs(id) } }

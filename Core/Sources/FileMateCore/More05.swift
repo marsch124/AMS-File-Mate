@@ -199,6 +199,7 @@ extension Library {
         if groups[b].parent == from { groups[b].parent = src.parent }
         groups[b].changed = now
         groups[a].removed = true; groups[a].files = []; groups[a].changed = now
+        webLinksJoined(from: from, into: into, now: now)
         return true
     }
 }
@@ -568,6 +569,21 @@ public enum Export {
         for t in byTag.keys.sorted(by: { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }) {
             let inside = lib.parentTag(of: t).map { " <span class=\"s\">inside \(esc($0))</span>" } ?? ""
             h += "<h3>\(esc(t))\(inside)</h3><ul>" + byTag[t]!.sorted().map { "<li>\(esc($0))</li>" }.joined() + "</ul>\n"
+        }
+        // 0.6: saved web links, with their groups, tags and note.
+        let web = lib.liveWebLinks
+        if !web.isEmpty {
+            h += "<h2>Web links (\(web.count))</h2>\n"
+            for l in web {
+                h += "<h3>\(esc(l.shownTitle))</h3><p><a href=\"\(esc(l.url))\">\(esc(l.url))</a></p>"
+                var facts: [String] = []
+                let gs = lib.groups(of: l).map(\.name)
+                if !gs.isEmpty { facts.append((gs.count == 1 ? "group " : "groups ") + gs.map(esc).joined(separator: ", ")) }
+                if !l.tags.isEmpty { facts.append((l.tags.count == 1 ? "tag " : "tags ") + l.tags.map(esc).joined(separator: ", ")) }
+                if !facts.isEmpty { h += "<p class=\"s\">\(facts.joined(separator: " · "))</p>" }
+                if l.hasNote { h += "<div class=\"n\">\(esc(l.note))</div>" }
+                h += "\n"
+            }
         }
         let noted = lib.files.filter { !$0.removed && ($0.hasNote || !$0.links.isEmpty || $0.due != nil) }
             .sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }

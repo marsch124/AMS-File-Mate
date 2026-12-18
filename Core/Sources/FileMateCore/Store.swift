@@ -72,7 +72,11 @@ public final class LibraryStore {
             // A copy that cannot be read is left alone.
             var joined: [NSFileVersion] = []
             for version in others {
-                if let d = try? Data(contentsOf: version.url), let other = try? Self.decoder().decode(Library.self, from: d) {
+                // A copy written by a newer app holds parts this app does not know: never join it and let it go
+                // (that would drop those parts). It waits for the updated app.
+                if let d = try? Data(contentsOf: version.url),
+                   ((try? Self.decoder().decode(Peek.self, from: d))?.format ?? 1) <= Library.currentFormat,
+                   let other = try? Self.decoder().decode(Library.self, from: d) {
                     library.merge(other)
                     joined.append(version)
                 }

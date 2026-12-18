@@ -161,7 +161,7 @@ final class More05Tests: XCTestCase {
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         let data = try e.encode(lib)
         XCTAssertEqual(try JSONSerialization.jsonObject(with: data) as? [String: Any] == nil, false)
-        XCTAssertEqual((try JSONSerialization.jsonObject(with: data) as! [String: Any])["format"] as? Int, 4)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: data) as! [String: Any])["format"] as? Int, 5)
         XCTAssertEqual(try d.decode(Library.self, from: data).nameRules.count, 1)
         // A 0.4 file (format 3, no 0.5 parts) still reads.
         let old = try d.decode(Library.self, from: Data(#"{"format":3,"files":[{"path":"a.pdf"}],"groups":[]}"#.utf8))

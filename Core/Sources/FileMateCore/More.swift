@@ -305,6 +305,7 @@ extension Library {
         }
         tagSetsRenamed(from: old, to: new, now: now)
         tagNestsRenamed(from: old, to: new, now: now)
+        webLinkTagRenamed(from: old, to: new, now: now)
         for i in nameRules.indices where !nameRules[i].removed && nameRules[i].tag.lowercased() == old.lowercased() {
             nameRules[i].tag = new; nameRules[i].changed = now
         }
@@ -337,6 +338,7 @@ extension Library {
         back(&tagNests, before.tagNests, stamp: { $0.changed = now }, drop: { $0.removed = true })
         back(&putAwayRules, before.putAwayRules, stamp: { $0.changed = now }, drop: { $0.removed = true })
         back(&folderLooks, before.folderLooks, stamp: { $0.changed = now }, drop: { $0.removed = true })
+        back(&webLinks, before.webLinks, stamp: { $0.changed = now }, drop: { $0.removed = true })
     }
 }
 

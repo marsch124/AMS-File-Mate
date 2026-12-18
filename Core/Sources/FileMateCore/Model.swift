@@ -145,7 +145,8 @@ public struct Library: Codable, Equatable {
     /// these when it saves, so it reads a format-3 file as "newer" and never writes over it.
     /// 4 since 0.5 (group templates, early reminders, name rules, tags inside tags, put-away rules, people links,
     /// folder looks, Mac saves): a 0.4 app would drop these when it saves, so it reads a format-4 file as "newer".
-    public static let currentFormat = 4
+    /// 5 since 0.6 (web links): a 0.5 app would drop them when it saves, so it reads a format-5 file as "newer".
+    public static let currentFormat = 5
     public var format: Int
     public var files: [FileRecord]
     public var groups: [FileGroup]
@@ -162,6 +163,8 @@ public struct Library: Codable, Equatable {
     public var putAwayRules: [PutAwayRule] = []
     public var folderLooks: [FolderLook] = []
     public var saves: [MacSave] = []
+    /// 0.6: saved web links (in groups and under tags, next to the files).
+    public var webLinks: [WebLink] = []
 
     public init(format: Int = Library.currentFormat, files: [FileRecord] = [], groups: [FileGroup] = [],
                 searches: [SavedSearch] = [], rules: [TagRule] = [], tagSets: [TagSet] = [], templates: [NoteTemplate] = [],
@@ -187,6 +190,8 @@ public struct Library: Codable, Equatable {
         putAwayRules = (try? c.decode([PutAwayRule].self, forKey: .putAwayRules)) ?? []
         folderLooks = ((try? c.decode([FolderLook].self, forKey: .folderLooks)) ?? []).filter { Rules.isSafePath($0.path) }
         saves = (try? c.decode([MacSave].self, forKey: .saves)) ?? []
+        // Only real web addresses are kept: a link is opened from here, so nothing else may ever sit in the list.
+        webLinks = ((try? c.decode([WebLink].self, forKey: .webLinks)) ?? []).filter { $0.removed || WebLinks.url(from: $0.url) != nil }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -206,6 +211,7 @@ public struct Library: Codable, Equatable {
         try c.encode(putAwayRules, forKey: .putAwayRules)
         try c.encode(folderLooks, forKey: .folderLooks)
         try c.encode(saves, forKey: .saves)
+        try c.encode(webLinks, forKey: .webLinks)
     }
 
     // MARK: Reading
@@ -417,6 +423,7 @@ public struct Library: Codable, Equatable {
         Library.join(&putAwayRules, other.putAwayRules)
         Library.join(&folderLooks, other.folderLooks)
         Library.join(&saves, other.saves)
+        Library.join(&webLinks, other.webLinks)
         if !remap.isEmpty {
             for g in groups.indices {
                 var seen = Set<UUID>()
@@ -431,12 +438,13 @@ public struct Library: Codable, Equatable {
     private var remap: [UUID: UUID] = [:]
 
     private enum CodingKeys: String, CodingKey { case format, files, groups, searches, rules, tagSets, templates, folderPins
-        case groupTemplates, nameRules, tagNests, putAwayRules, folderLooks, saves }
+        case groupTemplates, nameRules, tagNests, putAwayRules, folderLooks, saves, webLinks }
 
     public static func == (a: Library, b: Library) -> Bool {
         a.format == b.format && a.files == b.files && a.groups == b.groups && a.searches == b.searches && a.rules == b.rules
             && a.tagSets == b.tagSets && a.templates == b.templates && a.folderPins == b.folderPins
             && a.groupTemplates == b.groupTemplates && a.nameRules == b.nameRules && a.tagNests == b.tagNests
             && a.putAwayRules == b.putAwayRules && a.folderLooks == b.folderLooks && a.saves == b.saves
+            && a.webLinks == b.webLinks
     }
 }

@@ -148,6 +148,17 @@ enum GuideData {
             GuideLine(9, "+ Person: link the file to someone in Contacts."),
         ], marks: [(1, 0.31, 0.227), (2, 0.885, 0.606), (3, 0.30, 0.706), (4, 0.24, 0.895), (5, 0.36, 0.487), (6, 0.93, 0.939),
                    (7, 0.30, 0.062), (8, 0.63, 0.256), (9, 0.44, 0.546)]),
+        GuidePart(title: "Web links", symbol: "link", colour: Palette.webLinks, picture: nil, lines: [
+            GuideLine("Copy a link anywhere (in the Claude app: Copy link), then press ⌘V in the main window. This sheet opens."),
+            GuideLine("Title: read from the page when it can be, else the site's name. Change it as you like."),
+            GuideLine("Address: the link you pasted. Get title reads the title again."),
+            GuideLine("Groups: pick one or more. On a group's page ⌘V starts with that group."),
+            GuideLine("Tags: pick one of your tags or type a new one."),
+            GuideLine("Note: a few words for yourself."),
+            GuideLine("Save (⌘↩) keeps the link; Cancel (esc) forgets it."),
+            GuideLine("A saved link shows above the files of its groups and tags, and on the start page. A double-click opens it in your browser."),
+            GuideLine("Details on its row changes or removes it. What you copied is not a link: a line at the bottom says so."),
+        ]),
         GuidePart(title: "Calendar", symbol: "calendar", colour: Palette.calendar, picture: "guide-calendar", lines: [
             GuideLine(1, "Every due file and group on its day; today is marked. Click one to open it."),
             GuideLine(2, "The repeat mark: it comes back every month or every year; later times show paler."),
@@ -179,6 +190,7 @@ enum GuideData {
         GuideSign(Pill(text: "Summer house", colour: Palette.groups, dot: false), "A group the file is in, in the group's own colour."),
         GuideSign(Image(systemName: "note.text").foregroundStyle(Palette.notes), "The file has a note."),
         GuideSign(Image(systemName: "link").foregroundStyle(Palette.links), "The file has one or more links."),
+        GuideSign(WebLinkMark(), "A saved web link: a page on the web kept in a group or under a tag. A double-click opens it in your browser."),
         GuideSign(CloudMark(), "Only in iCloud, not downloaded to this Mac. Opening it downloads it."),
         GuideSign(Text("Not found").font(.caption).foregroundStyle(Palette.remove), "The file was moved or removed outside the app and could not be found again."),
         GuideSign(Image(systemName: "xmark").font(.system(size: 9, weight: .bold)), "On a tag or group in Details: take it off this file."),
@@ -234,6 +246,29 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.6", date: "18 December 2026", sections: [
+            (heading: "New: web links", items: [
+                "Keep a page on the web next to your files. Copy its link anywhere (in the Claude app: Copy link), come to AMS File Mate and press ⌘V in the main window. A small sheet opens with the link in it.",
+                "The sheet: Title, Address, Groups, Tags, Note. Cancel (esc) forgets it, Save (⌘↩) keeps it.",
+                "The title is read from the page in the background when the page can be reached. If not (no internet, or the page needs a sign-in), the site's name is used and a line says so. A title you typed yourself is never replaced. Get title reads it again.",
+                "Groups: pick one or more. Pressing ⌘V on a group's page starts with that group; on a tag's page it starts with that tag.",
+                "Tags: pick from your tags or type a new one. They are the same tag names as your files; a web page cannot carry a Finder tag, so a link's tags are kept in the app.",
+                "Where a saved link shows: above the files on the page of each of its groups and tags, in the search results, and on the start page under Web links (the newest 5, Show all for the rest).",
+                "A link's row has its own green mark, its title, tags, groups and site. A double-click, or Open, shows the page in your browser. Details changes the title, address, groups, tags and note, and has Remove this link (it asks first). Right-click: Open, Details, Copy the address, Take out of this group, Remove.",
+                "Three ways in: ⌘V, the menu Edit › Paste Link, and the button + Add link on the start page (with nothing copied you can type the address).",
+                "Something else copied: a red line at the bottom says \"What you copied is not a web link\" and nothing is added. A link you saved before opens as it is, and the sheet says so.",
+                "⌘Z takes back adding, changing or removing a link.",
+            ]),
+            (heading: "Changed", items: [
+                "The number on a group's tile and a tag's tile now counts its web links too. A group's and a tag's page says \"3 items and 1 web link\".",
+                "A tag that only web links carry shows on the Tags page and the start page like any other tag.",
+                "Renaming or joining a tag, and joining two groups, take the web links along.",
+                "Settings › Save everything as a readable page has a new part Web links.",
+                "⌘V in a text box works as before, with one difference: in the main window itself (not in a sheet, not in the Finder panel), a copied web link always opens the link sheet, also while the cursor is in the search box. Paste tags (⌥⌘V) is unchanged.",
+                "The file with your groups, notes and links now has format 5, because the web links are kept in it (they are not files in iCloud Drive). An older AMS File Mate (0.5) on another Mac sees \"newer\" and saves nothing until it is updated: put 0.6 on every Mac.",
+                "How it works has a new part Web links (words only for now; its picture comes with a later version); Signs in this app has the web link mark.",
+            ]),
+        ]),
         Release(version: "0.5", date: "16 December 2026", sections: [
             (heading: "New: groups and due dates", items: [
                 "Group templates: New group › Start from a template fills in a ready tick list, colour, picture, due date and repeat. Two come with the app: Tax year (due 2 May, every year, reminder 2 weeks before) and Trip. Make your own in Settings › Group templates, or right-click a group › Make a template from this group.",

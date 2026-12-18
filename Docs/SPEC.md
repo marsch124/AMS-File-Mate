@@ -670,3 +670,80 @@ what could not be copied.
 names; tag sets / templates / favourites joined between Macs, renamed tags in sets, unused tags, format 3 round trip.
 38 Core tests in all.
 
+
+## Added in 0.6 (every detail)
+
+**Web links** (`WebLink`, colour forest, mark `link.circle.fill`; Core `More06.swift`, app `Links06.swift`): a page on
+the web kept in groups and under tags, next to the files. It is not a file in iCloud Drive: everything about it
+(id, url, title, note, tags, group ids, added, changed, removed) is in `library.json` under `webLinks`.
+
+**Format 5**: `Library.currentFormat = 5`. A 0.5 app would drop `webLinks` when it saves, so it reads a format-5 file as
+"newer" and saves nothing (the existing rule). A format-4 file loads as it is (no links) and is written as 5 at the
+next save. On load, a link whose address is not a web address is left out (a link is opened from here).
+
+**What counts as a web link** (`WebLinks.url(from:)`): one piece of text without spaces or line breaks, at most 2,000
+characters, http or https, with a real site name (a dot and an ending of two letters or more, or localhost, or a
+number address), no user name or password in it. `<https://…>` is unwrapped. Without `https://` in front only
+`www.…` or a site with a page behind it (`site.com/page`) counts, and gets https. Everything else (plain words, a file
+name, mailto:, file:, javascript:, an app's own link, two links) is not a web link.
+
+**Getting it in**: ⌘V in the main window (Edit › Paste), Edit › Paste Link, and + Add link (⌘V) on the start page under
+Web links. The Edit menu's Cut/Copy/Paste/Delete/Select All are the app's own items now (`PasteCommands06`); they send
+the usual actions. ⌘V rule (`EditKeys.paste`): in a sheet, in the Finder panel, or with something other than a web
+link copied while a text box has the cursor → the usual paste into the text box. In the main window itself with a web
+link copied → the link sheet, also while the cursor is in the search box. Nothing copied / not a web link and no text
+box → a red line at the bottom ("What you copied is not a web link, so nothing was added…"; the copied text itself is
+never shown). A sheet already open → "Close the open sheet first". The library cannot be saved (newer format,
+unreadable) → a red line, no sheet. Paste tags (⌥⌘V) is untouched. + Add link with nothing usable copied opens the
+sheet empty, cursor in Address.
+
+**The sheet** (`webLinkSheet`, 480 wide): Title; Address (+ Get title); Groups (pills with a cross, Pick a group — the
+groups in use); Tags (pills, a box for a new tag with ↩, Pick a tag — every known tag; names are matched to known tags
+capitals aside; tag-name rules as for files); Note (Enter = new line); for a saved link Open in the browser and Remove
+this link (asks first); Cancel (esc) / Save (⌘↩, full colour). A new link starts with the group or tag whose page is
+open. A pasted address that is saved already (`WebLinks.key`: capitals of the site, www., http/https, a slash at the
+end and the part after # aside) opens that link, and the sheet says so; Save with an address another link has is
+refused with words. An empty title becomes the site's name. Save that cannot be written keeps the sheet open.
+
+**Title from the page** (`WebTitle06.fetch`): for a newly pasted link, in the background: one request, no cookies, no
+cache, at most 8 s and 256 KB, only an HTML answer with status 2xx; the first `<title>` is tidied
+(`WebLinks.title(fromHTML:)`; titles like "Just a moment…", "Sign in", "Access denied" count as none). Found → the
+Title box (only while it still holds what the app put there). Not found (no internet, sign-in needed, http blocked by
+the Mac) → the site's name, and a line says so. Never in the demo. Closing the sheet stops it.
+
+**Where a link shows**: the start page part Web links (newest 5, Show all N); above the files on a group's page
+(oldest first), a tag's page (by title) and the search page (every typed word in title, address, note, a tag or a
+group name) — a pale forest block "N web links — double-click one, or Open…". With the file filter on, the block says
+the links are not shown. A row: mark, title, up to 3 tags, note mark, up to 2 groups, the site, Open, Details;
+double-click opens it in the default browser (only http/https is ever opened); right-click: Open in the browser,
+Details…, Copy the address, Take out of <group>, Remove. Group and tag tiles count links too; headings say
+"3 items and 1 web link". `allTags` includes tags only links carry.
+
+**Following along**: renaming/joining a tag renames it on links (`webLinkTagRenamed`, inside `tagRenamed`); joining
+groups moves links (`webLinksJoined`); a removed group's id is dropped from a link at its next save and never shown.
+Undo (⌘Z) covers add, change and remove (`restore` knows `webLinks`). Two Macs: links join by id, the later `changed`
+wins the whole link; a removed link stays as a mark. The readable page (Settings) has a part Web links. Tags no file
+uses: a tag a link carries counts as used.
+
+**Not in 0.6**: web links are not in History, the Calendar, the widgets, the Finder panel, Shortcuts or the ⌘K box;
+they have no due date and cannot be pinned or sorted by hand in a group. How it works › Web links has words only (no
+picture yet).
+
+**Tests**: `More06Tests.testWebLinkRules` (what is a web link, same-address key, title from HTML, save/find, tags and
+groups following, round trip as format 5, two Macs, a format-4 file, a non-web address in the file). Screen test in
+the picture run (`shots06`): `webLinksBlock`, `pasteOpensSheet` (the ⌘V call with an invented copied link on a group's
+page opens `webLinkSheet` with that group), `notALinkLine`. The picture run never touches the real clipboard
+(`AppModel.clipboardText06`).
+
+**After the review round (0.6)**: `AppModel.save()` says whether the file was written; a link save or removal that was
+not written is taken back in the app too (the sheet stays open, the red line says why). The links block on a group,
+tag or search page shows 4 rows, then "Show all N" in a box that scrolls (190 high). The "you already have this
+address" check runs only for a new link or a changed address (two Macs may each have saved the same one; both stay
+changeable). The page's title is looked up by itself only for an address without a question-mark part (it could be a
+one-time link); Get title does it on request. `WebLinks.key` keeps a part after # that starts with / or ! (a page, not
+a place on a page). The address is checked again after encoding (2,000 characters); a note keeps 4,000 characters.
+Numbered HTML marks in titles (`&#228;`) are decoded. ⌘V with no window open opens the window, then the sheet. A
+conflict copy of library.json written by a newer app is never joined and dropped (`Store.readDisk`).
+Known, left: a tag only links carry has no lasting colour of its own (Name and colour changes nothing that stays);
+a page not in UTF-8 can give a title with wrong letters; a 0.5 app still running on another Mac at the very moment
+both save can drop the links from the file (put 0.6 on every Mac first).

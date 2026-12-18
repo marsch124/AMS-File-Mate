@@ -378,7 +378,8 @@ struct GroupTile: View {
                 Spacer(minLength: 4)
                 if group.archived { Image(systemName: "archivebox").help("Archived") }
                 // 0.5: the count always shows (a tile with pictures and a due day pushed it out before).
-                Text("\(paths.count)").font(.callout).monospacedDigit().fixedSize().layoutPriority(1)
+                // 0.6: its saved web links count too.
+                Text("\(paths.count + model.library.webLinkCount(inGroup: group.id))").font(.callout).monospacedDigit().fixedSize().layoutPriority(1)
             }
             .foregroundStyle(colour)
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -416,7 +417,7 @@ struct TagTile: View {
                 Image(systemName: tag.colour == .none ? "tag" : "tag.fill").font(.system(size: 18, weight: .medium)).frame(width: 24)
                 Text(tag.name).fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(model.tagIndex[tag.name]?.count ?? 0)").font(.callout).monospacedDigit()
+                Text("\((model.tagIndex[tag.name]?.count ?? 0) + model.linkCount06(tag: tag.name))").font(.callout).monospacedDigit()
             }
             .foregroundStyle(colour)
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -705,6 +706,7 @@ struct StartPage: View {
                         ForEach(tags, id: \.name) { TagTile(tag: $0) }
                     }
                 }
+                WebLinksStart06()
                 PageHeading(title: "Recent files", symbol: "clock.fill", colour: Palette.recent,
                             subtitle: "Click a file for its details. Right-click for more.")
                     .padding(.top, 6)
@@ -755,7 +757,7 @@ struct TagsPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 PageHeading(title: "Tags", symbol: "tag.fill", colour: Palette.tags,
-                            subtitle: model.readingTags ? "Reading the tags of iCloud Drive…" : "Apple's own tags, the same as in Finder. The number is how many files carry the tag. Right-click a tag for its name and colour.") {
+                            subtitle: model.readingTags ? "Reading the tags of iCloud Drive…" : "Apple's own tags, the same as in Finder. The number is how many files and web links carry the tag. Right-click a tag for its name and colour.") {
                     FilterField(text: $filter, prompt: "Find a tag", colour: Palette.tags, key: true).accessibilityIdentifier("tagFilter")
                     Button { model.readAllTags() } label: { KeyLabel(title: "Read tags again", symbol: "arrow.clockwise", key: "⌘R") }
                         .keyboardShortcut("r", modifiers: .command)
@@ -949,6 +951,17 @@ struct FileListPage: View {
         return all.filter { model.filter.passes(name: $0.name, isFolder: $0.isFolder, modified: $0.modified, tags: model.tags(of: $0.path).map(\.name)) }
     }
 
+    /// 0.6: the saved web links of this group, tag or search (shown above the files).
+    private var webLinks: [WebLink] {
+        _ = model.tick
+        switch kind {
+        case .tag(let name): return model.library.webLinks(tagged: name)
+        case .group(let id): return model.library.webLinks(inGroup: id)
+        case .search: return model.foundWebLinks06()
+        case .folder, .recent: return []
+        }
+    }
+
     private var groupID: UUID? { if case .group(let id) = kind { return id }; return nil }
     private var colour: Color {
         switch kind {
@@ -964,8 +977,9 @@ struct FileListPage: View {
         let all = allEntries
         let list = entries
         let chosen = list.map(\.path).filter(selection.contains)
+        let links = webLinks
         VStack(alignment: .leading, spacing: 0) {
-            heading(count: list.count, of: all.count).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+            heading(count: list.count, of: all.count, links: links.count).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
             if let id = groupID { groupExtras(id).padding(.horizontal, 12).padding(.bottom, 6) }
             HStack(spacing: 8) {
                 FilterBar()
@@ -975,8 +989,12 @@ struct FileListPage: View {
             .padding(.horizontal, 12).padding(.bottom, 6)
             actionBar(chosen).padding(.horizontal, 12).padding(.bottom, 6)
             Divider()
+            if !links.isEmpty {
+                WebLinksBlock06(links: links, inGroup: groupID, filtered: !model.filter.isEmpty)
+                Divider()
+            }
             if list.isEmpty {
-                Text(all.isEmpty ? emptyWords : "No file here fits the filter. Show all (⌥⌘0) brings them back.").foregroundStyle(.secondary).font(.callout).padding(12)
+                Text(all.isEmpty ? (links.isEmpty ? emptyWords : emptyWordsWithLinks) : "No file here fits the filter. Show all (⌥⌘0) brings them back.").foregroundStyle(.secondary).font(.callout).padding(12)
                 Spacer(minLength: 0)
             } else if mode == .grid {
                 FileGrid(entries: list, selection: $selection, group: groupID)
@@ -1044,8 +1062,21 @@ struct FileListPage: View {
         }
     }
 
+    /// No files, but web links (shown above): say only what is missing.
+    private var emptyWordsWithLinks: String {
+        switch kind {
+        case .group: return "No files in this group yet, only web links. Drag files here from Finder, or press Add files."
+        case .tag: return "No file carries this tag, only web links."
+        case .search: return model.searching ? "Searching for files…" : "No file found, only web links."
+        case .folder, .recent: return emptyWords
+        }
+    }
+
+    /// " and 2 web links" after the count of files.
+    private func linkWords(_ n: Int) -> String { n == 0 ? "" : (n == 1 ? " and 1 web link" : " and \(n) web links") }
+
     @ViewBuilder
-    private func heading(count: Int, of all: Int) -> some View {
+    private func heading(count: Int, of all: Int, links: Int) -> some View {
         switch kind {
         case .folder:
             VStack(alignment: .leading, spacing: 4) {
@@ -1096,7 +1127,7 @@ struct FileListPage: View {
             } message: { Text("The files stay where they are; the group only lists them.") }
         case .tag(let name):
             PageHeading(title: name, symbol: (model.tagColours[name] ?? TagColour.none) == .none ? "tag" : "tag.fill",
-                        colour: Palette.tag(name: name, colour: model.tagColours[name] ?? .none), subtitle: countWords(count, all) + " with this tag") {
+                        colour: Palette.tag(name: name, colour: model.tagColours[name] ?? .none), subtitle: countWords(count, all) + linkWords(links) + " with this tag") {
                 Button { model.tagEdit = name } label: { KeyLabel(title: "Name and colour", symbol: "paintpalette", key: "⌥⌘E") }
                     .keyboardShortcut("e", modifiers: [.command, .option])
                     .accessibilityIdentifier("editTag")
@@ -1106,7 +1137,7 @@ struct FileListPage: View {
         case .group(let id):
             if let g = model.library.liveGroups.first(where: { $0.id == id }) {
                 PageHeading(title: g.name, symbol: g.symbol, colour: Palette.colour(named: g.colour),
-                            subtitle: (g.archived ? "Archived. " : "") + dueWords(g) + countWords(count, all) + ".") {
+                            subtitle: (g.archived ? "Archived. " : "") + dueWords(g) + countWords(count, all) + linkWords(links) + ".") {
                     Button { model.page = g.parent.map { Page.group($0) } ?? .groups } label: {
                         KeyLabel(title: g.parent.flatMap { p in model.library.liveGroups.first { $0.id == p }?.name } ?? "All groups", symbol: "chevron.left", key: "⌘[")
                     }
@@ -1155,7 +1186,7 @@ struct FileListPage: View {
             }
         case .search:
             PageHeading(title: "Search", symbol: "magnifyingglass", colour: Palette.search,
-                        subtitle: model.searching ? "Searching iCloud Drive…" : countWords(count, all) + " found by name, tag, group or note") {
+                        subtitle: model.searching ? "Searching iCloud Drive…" : countWords(count, all) + linkWords(links) + " found by name, tag, group or note") {
                 Button { model.savingSearch = true } label: { KeyLabel(title: "Keep as a tile", symbol: "plus.square.on.square", key: "⌘S") }
                     .keyboardShortcut("s", modifiers: .command)
                     .accessibilityIdentifier("keepSearch")
@@ -1259,7 +1290,8 @@ struct FileListPage: View {
     private func actionBar(_ chosen: [String]) -> some View {
         if chosen.isEmpty {
             Text("Select a file for its buttons. ⌘-click or ⇧-click selects several, ⌘A all. Space shows it big; double-click opens it."
-                 + (groupID != nil ? " Drag files here from Finder to add them; drag a row by its grip ≡ to sort." : ""))
+                 + (groupID != nil ? " Drag files here from Finder to add them; drag a row by its grip ≡ to sort." : "")
+                 + (groupID != nil ? " ⌘V adds a copied web link to this group." : { if case .tag = kind { return " ⌘V adds a copied web link with this tag." }; return "" }()))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(minHeight: 24)
         } else {
             Flow(spacing: 6) {
