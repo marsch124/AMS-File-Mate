@@ -245,7 +245,15 @@ struct JumpBox: View {
         let list = all
         guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return Array(list.prefix(8)) }
         let keep = Set(Picks.filter(list.map { $0.name + " " + $0.kind }, by: typed))
-        return Array(list.filter { keep.contains($0.name + " " + $0.kind) }.prefix(30))
+        // 0.7: saved web links too (by title, address or note), after the places; ↩ opens one in the browser.
+        return Array(list.filter { keep.contains($0.name + " " + $0.kind) }.prefix(30)) + linkHits
+    }
+
+    private var linkHits: [Hit] {
+        WebLinks.found(model.library.webLinks, typed: typed).map { link in
+            Hit(id: "w\(link.id)", name: link.shownTitle, kind: "Web link · " + WebLinks.siteName(link.url) + " · opens in the browser",
+                symbol: "link.circle.fill", colour: Palette.webLinks) { model.openWeb(link) }
+        }
     }
 
     var body: some View {
@@ -254,7 +262,7 @@ struct JumpBox: View {
             SheetTitle(symbol: "arrow.right.circle.fill", colour: Palette.jump, title: "Go to")
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.jump)
-                TextField("A group, tag, folder or page", text: $typed).textFieldStyle(.plain).focused($focused)
+                TextField("A group, tag, folder, page or web link", text: $typed).textFieldStyle(.plain).focused($focused)
                     .onSubmit { go(list) }
                     .onChange(of: typed) { _, _ in chosen = 0 }
                     .onKeyPress(.downArrow) { chosen = min(chosen + 1, max(list.count - 1, 0)); return .handled }
@@ -281,12 +289,12 @@ struct JumpBox: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("jump-\(hit.name)")
+                        .accessibilityIdentifier(hit.id.hasPrefix("w") ? "jumpLink-\(hit.name)" : "jump-\(hit.name)")
                     }
                 }
             }
             .frame(height: 260)
-            Text("Type part of a name. ↑ ↓ choose, ↩ goes, esc closes.").font(.caption).foregroundStyle(.secondary)
+            Text("Type part of a name. ↑ ↓ choose, ↩ goes (a web link opens in your browser), esc closes.").font(.caption).foregroundStyle(.secondary)
             Button { model.jumping = false } label: { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
                 .keyboardShortcut(.cancelAction).controlSize(.large)
         }
@@ -298,7 +306,8 @@ struct JumpBox: View {
 
     private func go(_ list: [Hit]) {
         guard list.indices.contains(chosen) else { return }
-        model.search = ""
+        // A web link opens in the browser: the page and the search in the window stay as they are.
+        if !list[chosen].id.hasPrefix("w") { model.search = "" }
         model.jumping = false
         list[chosen].go()
     }

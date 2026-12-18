@@ -160,6 +160,7 @@ final class AppModel: ObservableObject {
             try store.save(&library)
             syncCalendar05()
             refreshWidgets05()
+            writeShareChoices07()
             return true
         } catch LibraryStore.SaveError.newerFormat {
             storeProblem = "Not saved: your groups, notes and links were saved by a newer AMS File Mate on another Mac. Update this Mac's app."
@@ -187,6 +188,8 @@ final class AppModel: ObservableObject {
         runRules()
         runScreenshots()
         Reminders.shared.planAll(self)
+        takeInShared07()
+        writeShareChoices07()
     }
 
     func say(_ text: String, error: Bool = false, undo: Bool = false) {
@@ -335,6 +338,7 @@ final class AppModel: ObservableObject {
                 self.tagCache.merge(cache) { _, new in new }
                 self.readingTags = false
                 self.tick += 1
+                self.writeShareChoices07()
             }
         }
     }

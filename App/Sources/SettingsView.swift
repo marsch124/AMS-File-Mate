@@ -127,6 +127,7 @@ struct GeneralSettings: View {
             TagsSettings05()
             InboxSettings05()
             MoreSettings05()
+            part("square.and.arrow.up", Palette.webLinks, "Safari Share menu") { ShareSettings07() }
             part("doc.text.fill", Palette.templates, "Note templates") {
                 Text("Ready text for a note: in Details, Note › Template. Click one to change it.")
                     .font(.callout).foregroundStyle(.secondary)

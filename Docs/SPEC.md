@@ -747,3 +747,86 @@ conflict copy of library.json written by a newer app is never joined and dropped
 Known, left: a tag only links carry has no lasting colour of its own (Name and colour changes nothing that stays);
 a page not in UTF-8 can give a title with wrong letters; a 0.5 app still running on another Mac at the very moment
 both save can drop the links from the file (put 0.6 on every Mac first).
+
+## Added in 0.7 (every detail)
+
+Version 0.7, build 11. library.json stays **format 5** (nothing new is kept in it); a Mac on 0.6 keeps working.
+
+**Web links in Go to (⌘K)** (`WebLinks.found`, Core `More07.swift`; `JumpBox.linkHits`, `Views04.swift`): with something
+typed, the saved links whose title (the shown title: the site's name when there is none), address or note hold every
+typed word (any capitals) are listed below the places — at most 12, links whose title fits first, then by title.
+Removed links never; tags and group names are not looked at (those are found as tags and groups). Nothing typed: no
+links. A link's row: `link.circle.fill` in forest, its title, "Web link · site · opens in the browser"; identifier
+`jumpLink-<title>`. ↩ or a click calls `openWeb` (only http/https, as in 0.6) and closes the box; the page and the
+search box of the window are left as they are (for a place they are cleared, as before). The box's words: "A group,
+tag, folder, page or web link" and "↩ goes (a web link opens in your browser)".
+
+**Safari Share menu** — a Share extension `AMSFileMateShare` (`com.schabbauer.AMSFileMate.Share`, App/Share,
+embedded in Contents/PlugIns, sandboxed, app group `D24ENP83QQ.amsfilemate`, extension point
+`com.apple.share-services`, shown for one web address or web page). Signed like the app (Apple Development, no
+profile); no sign-in is needed. `Tools/install.sh` makes the installed one known (`pluginkit -a`), switches it on
+(`pluginkit -e use`) and takes the build copy out again. If Safari does not show it: System Settings › General ›
+Login Items & Extensions › Sharing › AMS File Mate (Settings › General › Safari Share menu says so and has a button
+that opens System Settings).
+
+*Why it does not write library.json itself*: the extension is sandboxed and cannot reach iCloud Drive, and one
+writer per Mac keeps the save rules in one place. So the storage is the same library, reached through the shared
+group folder:
+- `~/Library/Group Containers/D24ENP83QQ.amsfilemate/Shared links/<id>.json` — one waiting file per shared link
+  (`SharedLink`: format 1, id, url, title, note, tags, groups, shared). Written whole (atomic) and read back before
+  the sheet closes; the sheet keeps one id, so Save pressed twice is one link.
+- `…/share-choices.json` (`ShareChoices`) — written by the app after every save, after the tags were read, at the
+  start and when it comes to the front, only when changed: the active groups (id, name, symbol, colour by day and
+  night as RRGGBB), every tag name, and `canSave` (false while the store is read-only).
+- After writing, the sheet posts the Mac-wide signal `com.schabbauer.AMSFileMate.shared-link`; the app listens
+  (`Share07State.listen`) and takes the link in at once. Without the signal it is taken in when the app comes to
+  the front or starts.
+
+*The sheet* (`ShareSheet`, 420 × 500): mark + "Keep in AMS File Mate" in forest; the address (one line, middle cut);
+Title (from Safari: the item's title, else its text, else the suggested name, else the site's name; 200 characters
+at most); Groups and Tags as chips in a wrapping row that scrolls (pale + symbol = not chosen; full colour + white
+tick = chosen); "New tags, with commas between"; Note (Enter = new line; more than 4,000 characters is refused with
+the count); one line of help; Cancel (esc) and Save (⌘↩, forest, off until the address is read) side by side, equal
+width. No choices file yet: "Open AMS File Mate once: then your groups and tags show here." `canSave` false: a red
+line says the link will wait. No web address from the page: a red line, Save stays off. A failed write: a red line
+with the Mac's reason, the sheet stays open, nothing is added. Identifiers: shareSheet, shareTitle, shareGroup-<name>,
+shareTag-<name>, shareNewTags, shareNote, shareProblem, shareWaits, shareCancel, shareSave.
+
+*Taking in* (`AppModel.takeInShared07`, `Library.takeIn`): never in the demo. For each waiting link, oldest first:
+- its id is already in the library (also as a removed link) → nothing changes, the file goes (the app closed after
+  saving but before letting the file go; a link he removed does not come back);
+- its address is saved already (`WebLinks.key`) → joined: tags and groups added, a note added under the note (not
+  when the same words are already there), the title kept unless it was empty or only the site's name;
+- else a new link with the waiting file's id, `added` = the time it was shared;
+- an address that is not a web link → not taken, the file stays and counts as unreadable.
+Before that, what another Mac saved meanwhile is joined in (so its address is joined, not saved twice). The library
+is then saved once; an older Undo step ends there (it would take the new links away again). The store refuses a
+newer format. Only after a written save do the waiting files go. Not written, or the
+store read-only (newer format, file not readable): the library in the app is put back, every waiting file stays, and
+a red line says "N links from the Share menu wait…" — once per count, not at every coming to the front. Unreadable
+files (damaged, or format above 1) are never removed; a red line counts them once and Settings shows the waiting
+folder. Lines said: "Web link added from the Share menu: <title>", "N web links added…", "<title> was saved before:
+its groups, tags and note were added to it".
+
+**Settings › General › Safari Share menu** (`ShareSettings07`): the two explaining lines, Open System Settings, and
+"N shared links wait" + Show the waiting folder when any wait.
+
+**Words**: What's new 0.7; How it works › Web links (+4 lines) and Go to (+1 line), words only — no pictures this
+release (his word, 18 Dec 2026); Signs: the web link mark also says ↩ in Go to opens it, and the chosen chip of the
+Share sheet (full colour + tick).
+
+**Tests**: `More07Tests.testGoToAndSharedLinkRules` (the Go to rule; the waiting folder: order, damaged and newer
+files; added / joined / already / not a link; a file only goes when asked; a newer library is not written; the
+choices file; typed tags).
+
+**Not in 0.7**: the Share sheet does not read the title from the internet (it uses what Safari hands over); it shows
+in other apps' Share menus only when they share a web address; no History entry for shared links; iPhone.
+
+**After the review round (0.7)**: taking in waits while a web link's sheet is open in the app (tried again every 15
+s) and while iCloud Drive is not there on this Mac (a red line says so); Undo ends when links are taken in; a shared
+note that would make the saved note longer than 4,000 characters is not added and a red line says so
+(`joinedWithoutNote`); the sheet refuses a title over 200 characters with the count, says "too long" for an address
+over 2,000 characters, and gives up with words after 6 s without an answer from Safari; chips start at the left and
+the row names sit at the top.
+A waiting file whose note did not fit is not removed but put aside in `Shared links/Notes not added/` (Settings shows
+a button to it), so the note's words are never lost.

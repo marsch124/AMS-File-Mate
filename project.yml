@@ -70,8 +70,8 @@ targets:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.6"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "0.7"
+        CURRENT_PROJECT_VERSION: "11"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
@@ -80,6 +80,9 @@ targets:
       - package: FileMateCore
       # 0.5: the desktop widgets, embedded in Contents/PlugIns.
       - target: AMSFileMateWidgets
+        embed: true
+      # 0.7: Safari › Share › AMS File Mate, embedded in Contents/PlugIns.
+      - target: AMSFileMateShare
         embed: true
   # 0.5 — pick 18: desktop widgets "Due soon" and "Inbox". Sandboxed, as widget extensions must be; reads the app's snapshot.
   AMSFileMateWidgets:
@@ -106,12 +109,50 @@ targets:
         PRODUCT_NAME: AMSFileMateWidgets
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.Widgets
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.6"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "0.7"
+        CURRENT_PROJECT_VERSION: "11"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
         ENABLE_HARDENED_RUNTIME: NO
+  # 0.7: the Share sheet (Safari › Share › AMS File Mate). Sandboxed, as extensions must be; it only writes a small
+  # waiting file into the shared group folder — the app takes it into library.json.
+  AMSFileMateShare:
+    type: app-extension
+    platform: macOS
+    sources:
+      - App/Share
+    entitlements:
+      path: App/Config/AMSFileMateShare.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups: [D24ENP83QQ.amsfilemate]
+    info:
+      path: App/Config/Share-Info.plist
+      properties:
+        CFBundleDisplayName: AMS File Mate
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+    settings:
+      base:
+        PRODUCT_NAME: AMSFileMateShare
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.Share
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.7"
+        CURRENT_PROJECT_VERSION: "11"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: Apple Development
+        DEVELOPMENT_TEAM: D24ENP83QQ
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: FileMateCore
 schemes:
   AMS File Mate:
     build:

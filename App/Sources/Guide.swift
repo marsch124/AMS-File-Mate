@@ -158,6 +158,10 @@ enum GuideData {
             GuideLine("Save (⌘↩) keeps the link; Cancel (esc) forgets it."),
             GuideLine("A saved link shows above the files of its groups and tags, and on the start page. A double-click opens it in your browser."),
             GuideLine("Details on its row changes or removes it. What you copied is not a link: a line at the bottom says so."),
+            GuideLine("From Safari: Share › AMS File Mate opens a small sheet with the page's title. Pick groups and tags, add a note, Save (⌘↩)."),
+            GuideLine("The shared link is added at once when the app is open, otherwise the next time it opens. A page saved before gets the new groups, tags and note added."),
+            GuideLine("Not in Safari's Share menu? Settings › General › Safari Share menu says how to switch it on."),
+            GuideLine("Go to (⌘K) finds a saved link by its title, address or note; ↩ opens it in your browser."),
         ]),
         GuidePart(title: "Calendar", symbol: "calendar", colour: Palette.calendar, picture: "guide-calendar", lines: [
             GuideLine(1, "Every due file and group on its day; today is marked. Click one to open it."),
@@ -170,6 +174,7 @@ enum GuideData {
         GuidePart(title: "Go to (⌘K)", symbol: "arrow.right.circle.fill", colour: Palette.jump, picture: "guide-jump", lines: [
             GuideLine("⌘K, or Go to beside the search, opens a box: type part of a name."),
             GuideLine("Groups, tags, folders and pages show as you type. ↑ ↓ choose, ↩ goes, esc closes."),
+            GuideLine("Saved web links show too, below the places, with the green link mark: found by title, address or note. ↩ opens the page in your browser."),
         ]),
         GuidePart(title: "History", symbol: "clock.arrow.circlepath", colour: Palette.history, picture: "guide-history", lines: [
             GuideLine("History (⌘9): what the app did to your files, day by day, newest first."),
@@ -190,7 +195,10 @@ enum GuideData {
         GuideSign(Pill(text: "Summer house", colour: Palette.groups, dot: false), "A group the file is in, in the group's own colour."),
         GuideSign(Image(systemName: "note.text").foregroundStyle(Palette.notes), "The file has a note."),
         GuideSign(Image(systemName: "link").foregroundStyle(Palette.links), "The file has one or more links."),
-        GuideSign(WebLinkMark(), "A saved web link: a page on the web kept in a group or under a tag. A double-click opens it in your browser."),
+        GuideSign(WebLinkMark(), "A saved web link: a page on the web kept in a group or under a tag. A double-click opens it in your browser. In Go to (⌘K): ↩ opens it."),
+        GuideSign(HStack(spacing: 3) { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)); Text("Car").font(.caption) }
+            .foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Palette.colour(named: "red"))),
+                  "In Safari's Share sheet: a group or tag in full colour with a tick is chosen for the link. Pale, without a tick: not chosen."),
         GuideSign(CloudMark(), "Only in iCloud, not downloaded to this Mac. Opening it downloads it."),
         GuideSign(Text("Not found").font(.caption).foregroundStyle(Palette.remove), "The file was moved or removed outside the app and could not be found again."),
         GuideSign(Image(systemName: "xmark").font(.system(size: 9, weight: .bold)), "On a tag or group in Details: take it off this file."),
@@ -246,6 +254,28 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.7", date: "18 December 2026", sections: [
+            (heading: "New: keep a page from Safari's Share menu", items: [
+                "In Safari, with a page open: Share (the square with the arrow, or File › Share) › AMS File Mate. A small sheet opens on top of Safari. You do not copy anything and you do not have to switch to the app.",
+                "The sheet: the page's address (small, at the top), Title (the page's own title, filled in; change it as you like), Groups, Tags, Note. Cancel (esc) forgets it, Save (⌘↩) keeps it.",
+                "Groups and Tags show as small buttons. Click one to choose it: it turns full colour and gets a tick. Click again to take it back. New tags: type them in the box below, with commas between.",
+                "Enter in the note makes a new line; only ⌘↩ saves.",
+                "When AMS File Mate is open, the link is added at once and a line at the bottom of its window says \"Web link added from the Share menu\". When the app is closed, the link waits on this Mac and is added the next time the app opens. Nothing is lost in between.",
+                "A page you saved before is never saved twice: the groups and tags you picked are added to the saved link, the note is added under its note, and its title stays as you had it.",
+                "If the link cannot be written, the sheet stays open and a red line says so. If the app cannot save right now (its file comes from a newer AMS File Mate on another Mac, or is still coming from iCloud), the sheet says the link will wait, and the app adds it as soon as saving works again. It is never written into a newer file.",
+                "Settings › General › Safari Share menu: how to switch the item on if Safari does not show it (System Settings › General › Login Items & Extensions › Sharing › AMS File Mate), a button that opens System Settings, and how many shared links wait, if any.",
+                "The groups and tags in the sheet are the ones the app last knew. A group made a moment ago shows after the app was in front once.",
+            ]),
+            (heading: "New: web links in Go to (⌘K)", items: [
+                "⌘K now also finds your saved web links: type part of the title, the address or the note. They show below the groups, tags, folders and pages, with the green link mark and the site's name.",
+                "↩ (or a click) opens the page in your browser. The window stays on the page it was on.",
+                "Before: ⌘K found only groups, tags, folders and pages; a link had to be looked for with the search box.",
+            ]),
+            (heading: "Unchanged", items: [
+                "The file with your groups, notes and links keeps format 5. A Mac with 0.6 reads and saves it as before; only the Share menu and the links in ⌘K need 0.7.",
+                "How it works › Web links and Go to have new lines (words only for now; pictures come with a later version). Signs in this app has the chosen mark of the Share sheet.",
+            ]),
+        ]),
         Release(version: "0.6", date: "18 December 2026", sections: [
             (heading: "New: web links", items: [
                 "Keep a page on the web next to your files. Copy its link anywhere (in the Claude app: Copy link), come to AMS File Mate and press ⌘V in the main window. A small sheet opens with the link in it.",

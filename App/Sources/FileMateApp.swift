@@ -73,6 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         FinderKey.shared.onPress = { [weak self] in self?.panel.showForFinderSelection() }
         FinderKey.shared.apply()
+        // 0.7: links sent from Safari's Share menu — those that waited while the app was closed, and new ones at once.
+        Share07State.listen()
+        AppModel.shared.takeInShared07()
+        AppModel.shared.writeShareChoices07()
     }
 
     /// Finder › right-click › File Mate…: the same panel as the Finder key, for the files clicked on.
