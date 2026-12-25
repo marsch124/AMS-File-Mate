@@ -27,12 +27,13 @@ final class More04Tests: XCTestCase {
         lib.setGroupNote("Pay\n☑ transfer\n☐ file receipt", group: g.id)
         lib.setGroupDue(day(2026, 12, 1), group: g.id)
         lib.setGroupRepeat(.month, group: g.id)
-        XCTAssertNil(lib.rollIfAllTicked(g.id, today: day(2026, 12, 2)), "one box still open")
+        XCTAssertNil(lib.rollIfAllTicked(g.id, today: day(2026, 12, 2), calendar: cal), "one box still open")
         lib.setGroupNote(Checklist.toggled(lib.groups[0].note, line: 2), group: g.id)
-        XCTAssertEqual(lib.rollIfAllTicked(g.id, today: day(2026, 12, 2)), day(2027, 1, 1))
+        // The test's own calendar goes in: GitHub's Macs run on another clock (UTC), where 1 Dec 00:00 Stockholm is still 30 Nov.
+        XCTAssertEqual(lib.rollIfAllTicked(g.id, today: day(2026, 12, 2), calendar: cal), day(2027, 1, 1))
         XCTAssertEqual(lib.groups[0].note, "Pay\n☐ transfer\n☐ file receipt", "boxes open again")
         lib.setDue(day(2026, 12, 20), path: "a.pdf")
-        XCTAssertNil(lib.fileDone(path: "a.pdf"), "a single due date goes")
+        XCTAssertNil(lib.fileDone(path: "a.pdf", calendar: cal), "a single due date goes")
         XCTAssertNil(lib.record(forPath: "a.pdf")?.due)
     }
 

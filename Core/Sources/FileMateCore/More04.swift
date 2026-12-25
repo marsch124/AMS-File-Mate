@@ -82,9 +82,9 @@ extension Library {
     /// A file's due day is done: a repeating one moves on to the next date, a single one loses its date.
     /// Returns the new date (nil = no date any more).
     @discardableResult
-    public mutating func fileDone(path: String, today: Date = Date(), now: Date = Date()) -> Date? {
+    public mutating func fileDone(path: String, today: Date = Date(), now: Date = Date(), calendar: Calendar = .current) -> Date? {
         guard let i = files.firstIndex(where: { $0.path == path && !$0.removed }), let due = files[i].due else { return nil }
-        let next = files[i].repeats.next(after: due, from: files[i].repeatFrom, today: today)
+        let next = files[i].repeats.next(after: due, from: files[i].repeatFrom, today: today, calendar: calendar)
         files[i].due = next
         if next == nil { files[i].repeats = .never; files[i].repeatFrom = nil }
         files[i].changed = now
@@ -93,9 +93,9 @@ extension Library {
 
     /// A group's due day is done: a repeating one moves on and its tick boxes start again; a single one loses its date.
     @discardableResult
-    public mutating func groupDone(_ id: UUID, today: Date = Date(), now: Date = Date()) -> Date? {
+    public mutating func groupDone(_ id: UUID, today: Date = Date(), now: Date = Date(), calendar: Calendar = .current) -> Date? {
         guard let g = groups.firstIndex(where: { $0.id == id && !$0.removed }), let due = groups[g].due else { return nil }
-        let next = groups[g].repeats.next(after: due, from: groups[g].repeatFrom, today: today)
+        let next = groups[g].repeats.next(after: due, from: groups[g].repeatFrom, today: today, calendar: calendar)
         groups[g].due = next
         if next == nil { groups[g].repeats = .never; groups[g].repeatFrom = nil } else { groups[g].note = Checklist.unticked(groups[g].note) }
         groups[g].changed = now
@@ -105,11 +105,11 @@ extension Library {
     /// After a tick: a repeating group whose boxes are now all ticked moves on to its next date (boxes open again).
     /// Says the new date when it moved.
     @discardableResult
-    public mutating func rollIfAllTicked(_ id: UUID, today: Date = Date(), now: Date = Date()) -> Date? {
+    public mutating func rollIfAllTicked(_ id: UUID, today: Date = Date(), now: Date = Date(), calendar: Calendar = .current) -> Date? {
         guard let g = groups.first(where: { $0.id == id && !$0.removed }), g.due != nil, g.repeats != .never else { return nil }
         let boxes = Checklist.items(in: g.note)
         guard !boxes.isEmpty, boxes.allSatisfy(\.done) else { return nil }
-        return groupDone(id, today: today, now: now)
+        return groupDone(id, today: today, now: now, calendar: calendar)
     }
 }
 
