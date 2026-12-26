@@ -830,3 +830,11 @@ over 2,000 characters, and gives up with words after 6 s without an answer from 
 the row names sit at the top.
 A waiting file whose note did not fit is not removed but put aside in `Shared links/Notes not added/` (Settings shows
 a button to it), so the note's words are never lost.
+
+## Added in 0.7.1 (reminders made safe)
+
+Version 0.7.1, build 12. library.json stays format 5.
+- `Reminders.hand`: reading, removing and adding waiting reminders runs on one serial background queue, never on the main thread. Reminders no longer wanted are removed; wanted ones are added under the same id, which replaces. A late answer to the permission question never brings back an older plan (`turn`). The list of waiting reminders is waited for at most 10 seconds; without it nothing is removed, the wanted ones are still added.
+- `planAll` does nothing while `LibraryStore.readOnly`, `AppModel.startedEmpty` (the file could not be read and no good one has been read since the start) or `AppModel.rootMissing` is true: the waiting reminders stay as they are, and changes to due dates or to the weekly reminder count from the next good load.
+- Permission is asked for at every plan (the Mac shows its question only once), so an "Allow" given later in System Settings counts at the next plan. Not allowed, or a reminder the Mac did not take: `AppModel.reminderProblem`, a red line in Settings › General › Weekly tidy reminder (`reminderProblem`). "Could not be set" goes when a later plan succeeds.
+- A click on a reminder (`AppModel.openFromReminder`): brings the window back when it is closed, minimised or hidden (the rest follows 0.5 seconds later); a file or group that is gone gives a red line; with a sheet open the page, the group and the file's details all wait until that sheet is closed (`ReminderWait`).

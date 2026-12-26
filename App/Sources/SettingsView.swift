@@ -101,6 +101,10 @@ struct GeneralSettings: View {
                     .onChange(of: tidyDay) { _, d in Reminders.tidyDay = d; Reminders.shared.planAll(model) }
                     .onChange(of: tidyHour) { _, h in Reminders.tidyHour = h; Reminders.shared.planAll(model) }
                 }
+                if let problem = model.reminderProblem {
+                    Text(problem).font(.callout).foregroundStyle(Palette.remove).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("reminderProblem")
+                }
                 Text("It counts the new files in Downloads (the Inbox) and the recent files without a tag. Due dates of files remind you at 9 in the morning.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

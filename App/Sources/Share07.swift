@@ -47,6 +47,7 @@ extension AppModel {
         // What another Mac saved meanwhile comes in first, so an address saved there is joined, not saved twice.
         if !store.readOnly, store.changedOnDisk(), case .ok(let theirs) = store.load() {
             library.merge(theirs)
+            hasRead = true; startedEmpty = false; storeProblem = nil
             undoStep = nil
         }
         if store.readOnly {

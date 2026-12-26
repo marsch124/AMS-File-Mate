@@ -56,6 +56,12 @@ final class AppModel: ObservableObject {
     @Published var notice: Notice?
     /// A lasting problem with the app's own file (shown as a band on top).
     @Published var storeProblem: String?
+    /// His file could not be read and the app had to start empty: what is here is not what he saved.
+    var startedEmpty = false
+    /// A good file has been read since the start.
+    var hasRead = false
+    /// Why no reminder can come, for Settings; nil when all is well.
+    @Published var reminderProblem: String?
     /// The files whose details sheet is open in the main window.
     @Published var detailsPaths: [String]?
     /// Raised when files change, so lists read the folder again.
@@ -139,14 +145,19 @@ final class AppModel: ObservableObject {
             storeProblem = nil
         case .ok(let lib):
             library = lib
+            hasRead = true; startedEmpty = false
             storeProblem = nil
         case .newer:
             storeProblem = "Your groups, notes and links were saved by a newer AMS File Mate on another Mac. Update this Mac's app to change them; until then nothing is saved here."
         case .damaged(copy: ""):
             storeProblem = "The file with your groups, notes and links is there but cannot be read right now (it may still be coming from iCloud). Nothing is saved until it can be read. Bring the app to the front again in a moment."
-        case .damaged(let copy):
-            storeProblem = "The file with your groups, notes and links could not be read. A copy was kept as \"\(copy)\" in iCloud Drive › AMS File Mate. The app starts empty."
+        case .damaged(let copy): sayDamaged(copy)
         }
+    }
+
+    private func sayDamaged(_ copy: String) {
+        startedEmpty = !hasRead
+        storeProblem = "The file with your groups, notes and links could not be read. A copy was kept as \"\(copy)\" in iCloud Drive › AMS File Mate. The app starts empty. Reminders set before still come; new ones are set after the next start."
     }
 
     /// Writes the library now. Says so when it cannot.
@@ -176,9 +187,16 @@ final class AppModel: ObservableObject {
     func cameToFront() {
         if store.readOnly {
             loadLibrary()
-        } else if store.changedOnDisk(), case .ok(let theirs) = store.load() {
-            library.merge(theirs)
-            undoStep = nil   // the other Mac's changes must not be undone from here
+        } else if store.changedOnDisk() {
+            switch store.load() {
+            case .ok(let theirs):
+                library.merge(theirs)
+                hasRead = true; startedEmpty = false; storeProblem = nil
+                undoStep = nil   // the other Mac's changes must not be undone from here
+            // Started while iCloud Drive was not there, and the file that came back cannot be read: the same as a damaged start.
+            case .damaged(let copy) where !copy.isEmpty && !hasRead && library.dueFiles.isEmpty && library.dueGroups.isEmpty: sayDamaged(copy)
+            default: break
+            }
         }
         rootMissing = !FileManager.default.fileExists(atPath: root.path)
         heal()

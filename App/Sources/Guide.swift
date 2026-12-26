@@ -254,6 +254,17 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.7.1", date: "26 December 2026", sections: [
+            (heading: "Fixed: reminders", items: [
+                "A click on a reminder while the window was closed, minimised or hidden did nothing you could see. Now the window comes back and shows the file, the group or the Inbox.",
+                "A click on a reminder while a sheet was open could throw away what you had typed there. Now a line says that the file, the group or the Inbox opens as soon as you close the sheet, and then it does.",
+                "If the file or the group of a reminder is gone, a red line says so. Before: nothing happened.",
+                "If the Mac does not allow notifications from the app, or does not take a reminder, Settings › General › Weekly tidy reminder says so, and the line goes when all is well again. Before: nothing told you.",
+                "If the file with your groups, notes and links could not be read, came from a newer version of the app, or iCloud Drive was not found, the reminders already set could be taken away. Now they stay until all is there again.",
+                "At the start, every hour and after every save the app took all reminders away and set them again, and the window could stand still meanwhile. Now it never waits for that, and only reminders no longer needed go.",
+            ]),
+            (heading: "Unchanged", items: ["Everything else. The file with your groups, notes and links keeps format 5."]),
+        ]),
         Release(version: "0.7", date: "18 December 2026", sections: [
             (heading: "New: keep a page from Safari's Share menu", items: [
                 "In Safari, with a page open: Share (the square with the arrow, or File › Share) › AMS File Mate. A small sheet opens on top of Safari. You do not copy anything and you do not have to switch to the app.",

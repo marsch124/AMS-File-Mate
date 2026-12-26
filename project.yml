@@ -70,8 +70,8 @@ targets:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.7"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "0.7.1"
+        CURRENT_PROJECT_VERSION: "12"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
@@ -109,8 +109,8 @@ targets:
         PRODUCT_NAME: AMSFileMateWidgets
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.Widgets
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.7"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "0.7.1"
+        CURRENT_PROJECT_VERSION: "12"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
@@ -145,8 +145,8 @@ targets:
         PRODUCT_NAME: AMSFileMateShare
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.Share
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.7"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "0.7.1"
+        CURRENT_PROJECT_VERSION: "12"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ

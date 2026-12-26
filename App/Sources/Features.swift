@@ -625,8 +625,12 @@ final class QuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegat
 @MainActor
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Reminders()
-    private var asked = false
+    /// Counts the plans, so an answer that comes late never brings back an older one.
+    private var turn = 0
     private var timer: Timer?
+    /// One change after the other, and never on the screen's thread: taking a waiting reminder away WAITS for the
+    /// Mac's notification service.
+    nonisolated private static let line = DispatchQueue(label: "com.schabbauer.AMSFileMate.reminders", qos: .utility)
     /// 0.4: new screenshots are looked at every minute (only while that switch is on: it returns at once otherwise).
     private var shotTimer: Timer?
 
@@ -657,26 +661,69 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private func ask(then: @escaping () -> Void) {
-        if asked { then(); return }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.asked = true; then() } }
+    private func ask(_ model: AppModel, then: @escaping () -> Void) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                let refused = "The Mac does not allow notifications from AMS File Mate, so no reminder can come. Allow them in System Settings, under Notifications."
+                if !granted { model.reminderProblem = refused } else if model.reminderProblem == refused { model.reminderProblem = nil }
+                if granted { then() }
+            } }
+        }
+    }
+
+    /// Makes the waiting reminders equal to `requests`. One that stays is only replaced (same id), never taken away
+    /// first: an app closed half-way loses nothing.
+    private func hand(_ requests: [UNNotificationRequest], _ model: AppModel, _ mine: Int) {
+        Self.line.async {
+            let centre = UNUserNotificationCenter.current()
+            let answered = DispatchSemaphore(value: 0)
+            var waiting: [String] = []
+            centre.getPendingNotificationRequests { waiting = $0.map(\.identifier); answered.signal() }
+            // No answer within 10 seconds: nothing is taken away this time, but the reminders are still set.
+            if answered.wait(timeout: .now() + 10) == .success {
+                let keep = Set(requests.map(\.identifier))
+                let old = waiting.filter { !keep.contains($0) }
+                if !old.isEmpty { centre.removePendingNotificationRequests(withIdentifiers: old) }
+            }
+            let all = DispatchGroup()
+            var failure: String?
+            for request in requests {
+                all.enter()
+                centre.add(request) { error in
+                    let words = error?.localizedDescription
+                    Self.line.async { if let words { failure = words }; all.leave() }
+                }
+            }
+            all.notify(queue: Self.line) {
+                let words = failure
+                Task { @MainActor in
+                    // Only the newest plan speaks; when the Mac took every reminder, an older line goes.
+                    guard mine == self.turn else { return }
+                    let start = "A reminder could not be set: "
+                    if let words { model.reminderProblem = start + words }
+                    else if model.reminderProblem?.hasPrefix(start) == true { model.reminderProblem = nil }
+                }
+            }
         }
     }
 
     /// Plans every reminder again: one at 9 in the morning of each due day still to come, and the weekly tidy.
     func planAll(_ model: AppModel) {
         guard !model.isDemo else { return }
+        // His file could not be read, a newer app wrote it, or iCloud Drive is not there: what is here is not all of it,
+        // so the reminders already waiting stay as they are.
+        guard !model.store.readOnly, !model.startedEmpty, !model.rootMissing else { return }
         model.syncCalendar05()   // 0.5: also at start and every hour; returns at once when nothing changed
         let due = model.library.dueFiles
         let dueGroups = model.library.dueGroups
         let tidy = Self.tidyOn
-        guard !due.isEmpty || !dueGroups.isEmpty || tidy else { UNUserNotificationCenter.current().removeAllPendingNotificationRequests(); return }
+        turn += 1
+        let mine = turn
+        guard !due.isEmpty || !dueGroups.isEmpty || tidy else { model.reminderProblem = nil; hand([], model, mine); return }
         let inbox = model.inbox.count
         let untagged = model.library.recent(limit: 60).filter { model.tags(of: $0.path).isEmpty && model.entry($0.path).exists }.count
-        ask {
-            let centre = UNUserNotificationCenter.current()
-            centre.removeAllPendingNotificationRequests()
+        ask(model) {
+            guard mine == self.turn else { return }
             // 0.5: each due date also gets its earlier reminder when one is chosen ("Due in 7 days: …").
             // macOS keeps only 64 waiting reminders: files and groups, early and on the day, go in one list by time,
             // and the soonest 60 are planned (room is left for the weekly tidy one).
@@ -695,7 +742,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                                                    body: Checklist.summary(group.note).map { "\($0). Click to open the group." } ?? "Click to open the group in AMS File Mate.",
                                                    userInfo: ["group": group.id.uuidString])
             }
-            for item in planned.sorted(by: { $0.at < $1.at }).prefix(60) { centre.add(item.request) }
+            var requests = planned.sorted(by: { $0.at < $1.at }).prefix(60).map(\.request)
             if tidy {
                 let content = UNMutableNotificationContent()
                 content.title = "Time to tidy your files"
@@ -709,8 +756,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 content.userInfo = ["page": "inbox"]
                 var when = DateComponents()
                 when.weekday = Self.tidyDay; when.hour = Self.tidyHour; when.minute = 0
-                centre.add(UNNotificationRequest(identifier: "tidy", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
+                requests.append(UNNotificationRequest(identifier: "tidy", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
             }
+            self.hand(requests, model, mine)
         }
     }
 
@@ -722,11 +770,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let group = (info["group"] as? String).flatMap(UUID.init(uuidString:))
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                let model = AppModel.shared
-                NSApp.activate(ignoringOtherApps: true)
-                if let path, Rules.isSafePath(path) { model.search = ""; model.detailsPaths = [path] }
-                if page == "inbox" { model.search = ""; model.page = .inbox }
-                if let group, model.library.activeGroups.contains(where: { $0.id == group }) { model.search = ""; model.page = .group(group) }
+                AppModel.shared.openFromReminder(path: path, page: page, group: group)
             }
             completionHandler()
         }
@@ -734,6 +778,64 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound])
+        DispatchQueue.main.async { completionHandler([.banner, .sound]) }
+    }
+}
+
+extension AppModel {
+    /// The main window, also when it is minimised or hidden with the app.
+    private var reminderWindow: NSWindow? {
+        mainWindow06 ?? NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true }
+            ?? NSApp.windows.first { $0.canBecomeMain && !($0 is NSPanel) && ($0.isMiniaturized || NSApp.isHidden) }
+    }
+
+    /// A click on a reminder. The window may be closed, minimised or hidden: it comes back. What the reminder is about
+    /// may be gone: a line says so. A sheet may be open: everything waits until it is closed, so nothing typed there is lost.
+    func openFromReminder(path: String?, page wanted: String?, group: UUID?) {
+        let window = reminderWindow
+        let ready = window?.isVisible == true
+        NSApp.unhide(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if let window, window.isMiniaturized { window.deminiaturize(nil) }
+        else if !ready { WindowOpener.open?() }
+        if ready { showFromReminder(path: path, page: wanted, group: group); return }
+        // The window is just coming: the rest goes on once it is there.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            MainActor.assumeIsolated { self?.showFromReminder(path: path, page: wanted, group: group) }
+        }
+    }
+
+    private func showFromReminder(path: String?, page wanted: String?, group: UUID?) {
+        let path = path.flatMap { Rules.isSafePath($0) ? $0 : nil }
+        let name = path.map { ($0 as NSString).lastPathComponent }
+        if let group, !library.activeGroups.contains(where: { $0.id == group }) { say("The group of that reminder is no longer among your groups.", error: true); return }
+        if let path, let name, !entry(path).exists { say("\(name) was not found. It may have been moved or removed.", error: true); return }
+        if let window = reminderWindow, window.attachedSheet != nil {
+            say("\(name ?? (group == nil ? "The Inbox" : "The group")) opens as soon as you close the sheet that is open.", error: true)
+            ReminderWait.shared.untilSheetCloses(on: window) { [weak self] in self?.openFromReminder(path: path, page: wanted, group: group) }
+            return
+        }
+        if wanted == "inbox" { search = ""; page = .inbox }
+        if let group { search = ""; page = .group(group) }
+        if let path { search = ""; detailsPaths = [path] }
+    }
+}
+
+/// Keeps the last clicked reminder until the open sheet is closed.
+@MainActor
+final class ReminderWait {
+    static let shared = ReminderWait()
+    private var watcher: NSObjectProtocol?
+
+    func untilSheetCloses(on window: NSWindow, _ work: @escaping @MainActor () -> Void) {
+        if let watcher { NotificationCenter.default.removeObserver(watcher) }
+        watcher = NotificationCenter.default.addObserver(forName: NSWindow.didEndSheetNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                if let watcher = ReminderWait.shared.watcher { NotificationCenter.default.removeObserver(watcher) }
+                ReminderWait.shared.watcher = nil
+            }
+            // A moment for the sheet to be gone.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { MainActor.assumeIsolated { work() } }
+        }
     }
 }

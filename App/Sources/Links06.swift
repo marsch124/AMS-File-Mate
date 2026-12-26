@@ -49,7 +49,7 @@ struct Links06Sheets: ViewModifier {
 
 extension AppModel {
     /// The main window, when it is open.
-    private var mainWindow06: NSWindow? {
+    var mainWindow06: NSWindow? {
         NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true && $0.isVisible }
             ?? NSApp.windows.first { $0.canBecomeMain && $0.isVisible && !($0 is NSPanel) }
     }
