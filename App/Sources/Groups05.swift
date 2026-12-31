@@ -161,7 +161,7 @@ struct GroupTemplateSheet05: View {
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(symbol: "rectangle.stack.fill", colour: colour, title: isNew ? "New group template" : "Edit group template")
             LabeledContent("Name") {
-                TextField("Such as Tax year", text: $template.name).textFieldStyle(.roundedBorder).accessibilityIdentifier("groupTemplateName")
+                TextField("Such as Tax year", text: $template.name).textFieldStyle(.seen).accessibilityIdentifier("groupTemplateName")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 6), count: 11), alignment: .leading, spacing: 6) {
                 ForEach(Palette.groupColours, id: \.self) { name in

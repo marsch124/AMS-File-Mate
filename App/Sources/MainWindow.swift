@@ -147,26 +147,33 @@ struct MainView: View {
     }
 
     private var searchBar: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.search)
-            TextField("Search name, tag, group or note", text: $model.search)
-                .textFieldStyle(.plain)
-                .focused($searchFocused)
-                .onChange(of: model.search) { _, _ in model.searchChanged() }
-                .onExitCommand { model.search = ""; searchFocused = false }
-                .accessibilityIdentifier("searchField")
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.search)
+                TextField("Search name, tag, group or note", text: $model.search)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .onChange(of: model.search) { _, _ in model.searchChanged() }
+                    .onExitCommand { model.search = ""; searchFocused = false }
+                    .accessibilityIdentifier("searchField")
+                if model.search.isEmpty {
+                    KeyHint(key: "⌘F").foregroundStyle(.secondary)
+                } else {
+                    Button { model.search = "" } label: { KeyLabel(title: "Clear", symbol: "xmark.circle.fill", key: "esc") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Palette.search.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Palette.search.opacity(0.35)))
             if model.search.isEmpty {
-                KeyHint(key: "⌘F").foregroundStyle(.secondary)
                 Button { model.jumping = true } label: { KeyLabel(title: "Go to", symbol: "arrow.right.circle", key: "⌘K") }
                     .buttonStyle(.plain).foregroundStyle(Palette.jump).font(.callout)
                     .help("Jump to a group, tag, folder or page by typing its name")
                     .accessibilityIdentifier("jumpButton")
-            } else {
-                Button { model.search = "" } label: { KeyLabel(title: "Clear", symbol: "xmark.circle.fill", key: "esc") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 7)
+        .padding(.horizontal, 12).padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -1359,7 +1366,7 @@ struct RenameSheet: View {
                 ColourSquare(symbol: "pencil", colour: Palette.folders, size: 26)
                 Text("Rename").font(.headline).foregroundStyle(Palette.folders)
             }
-            TextField("Name", text: $name).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save)
+            TextField("Name", text: $name).textFieldStyle(.seen).focused($focused).onSubmit(save)
                 .accessibilityIdentifier("renameField")
             HStack(spacing: 6) {
                 Text("Date in front:").font(.callout).foregroundStyle(.secondary)
@@ -1425,7 +1432,7 @@ struct GroupEditor: View {
                 ColourSquare(symbol: "textformat", colour: Palette.groups, size: 26)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Name").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.groups)
-                    TextField("Such as Summer house", text: $edit.name).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save)
+                    TextField("Such as Summer house", text: $edit.name).textFieldStyle(.seen).focused($focused).onSubmit(save)
                         .accessibilityIdentifier("groupName")
                 }
             }

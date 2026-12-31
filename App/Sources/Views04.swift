@@ -328,7 +328,7 @@ struct FolderTagSheet: View {
             Text("Every file in \(place) and in the folders inside it gets this tag. Files that have it already stay as they are.")
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
-                TextField("Tag, such as Taxes 2026", text: $tag).textFieldStyle(.roundedBorder).accessibilityIdentifier("folderTagField")
+                TextField("Tag, such as Taxes 2026", text: $tag).textFieldStyle(.seen).accessibilityIdentifier("folderTagField")
                 Menu("Pick a tag") { ForEach(model.allTags, id: \.name) { t in Button(t.name) { tag = t.name } } }.fixedSize()
             }
             Text("At most 3,000 files. ⌘Z takes it back.").font(.caption).foregroundStyle(.secondary)
@@ -483,7 +483,7 @@ struct TagSetSheet: View {
             SheetTitle(symbol: "tag.circle.fill", colour: Palette.tagSets, title: isNew ? "New tag set" : "Edit tag set")
             Text("Several tags (and a group, if you like) that go on a file in one click, in Details.").font(.callout).foregroundStyle(.secondary)
             LabeledContent("Name") {
-                TextField("Such as Tax 2026", text: $set.name).textFieldStyle(.roundedBorder).accessibilityIdentifier("setName")
+                TextField("Such as Tax 2026", text: $set.name).textFieldStyle(.seen).accessibilityIdentifier("setName")
             }
             LabeledContent("Tags") {
                 VStack(alignment: .leading, spacing: 6) {
@@ -494,7 +494,7 @@ struct TagSetSheet: View {
                         if set.tags.isEmpty { Text("None yet").font(.callout).foregroundStyle(.secondary) }
                     }
                     HStack(spacing: 6) {
-                        TextField("Add a tag", text: $typed).textFieldStyle(.roundedBorder).onSubmit(addTyped).accessibilityIdentifier("setTagField")
+                        TextField("Add a tag", text: $typed).textFieldStyle(.seen).onSubmit(addTyped).accessibilityIdentifier("setTagField")
                         Menu("Pick") {
                             ForEach(model.allTags.filter { t in !set.tags.contains(t.name) }, id: \.name) { t in Button(t.name) { set.tags.append(t.name) } }
                         }
@@ -582,7 +582,7 @@ struct TemplateSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(symbol: "doc.text.fill", colour: Palette.templates, title: isNew ? "New note template" : "Edit note template")
             LabeledContent("Name") {
-                TextField("Such as Invoice", text: $template.name).textFieldStyle(.roundedBorder).accessibilityIdentifier("templateName")
+                TextField("Such as Invoice", text: $template.name).textFieldStyle(.seen).accessibilityIdentifier("templateName")
             }
             TextEditor(text: $template.text)
                 .frame(height: 90).scrollContentBackground(.hidden).padding(3)

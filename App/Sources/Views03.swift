@@ -377,12 +377,12 @@ struct BatchRenameSheet: View {
                 }
                 .pickerStyle(.radioGroup)
             case .replace:
-                LabeledContent("Find") { TextField("Such as IMG_", text: $first).textFieldStyle(.roundedBorder) }
-                LabeledContent("Put instead") { TextField("Such as Summer house", text: $second).textFieldStyle(.roundedBorder) }
+                LabeledContent("Find") { TextField("Such as IMG_", text: $first).textFieldStyle(.seen) }
+                LabeledContent("Put instead") { TextField("Such as Summer house", text: $second).textFieldStyle(.seen) }
             case .before, .after:
-                LabeledContent("Words") { TextField(way == .before ? "Such as Car – " : "Such as  (old)", text: $first).textFieldStyle(.roundedBorder) }
+                LabeledContent("Words") { TextField(way == .before ? "Such as Car – " : "Such as  (old)", text: $first).textFieldStyle(.seen) }
             case .number:
-                LabeledContent("Name") { TextField("Such as Jetty", text: $first).textFieldStyle(.roundedBorder) }
+                LabeledContent("Name") { TextField("Such as Jetty", text: $first).textFieldStyle(.seen) }
                 Text("The files get the name and a number, in the order shown below.").font(.caption).foregroundStyle(.secondary)
             }
             Text("The ending (such as .pdf) always stays.").font(.caption).foregroundStyle(.secondary)
@@ -431,7 +431,7 @@ struct TagEditSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(symbol: "tag.fill", colour: Palette.tag(name: clean.isEmpty ? tag : clean, colour: colour), title: "Tag \(tag)")
             LabeledContent("Name") {
-                TextField("Tag name", text: $name).textFieldStyle(.roundedBorder).focused($focused)
+                TextField("Tag name", text: $name).textFieldStyle(.seen).focused($focused)
                     .accessibilityIdentifier("tagEditName")
             }
             LabeledContent("Colour") {
@@ -491,7 +491,7 @@ struct RuleSheet: View {
             Text("Every new file that arrives in \(place), or in a folder inside it, gets this tag by itself.")
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
-                TextField("Tag, such as To file", text: $tag).textFieldStyle(.roundedBorder).accessibilityIdentifier("ruleTag")
+                TextField("Tag, such as To file", text: $tag).textFieldStyle(.seen).accessibilityIdentifier("ruleTag")
                 Menu("Pick a tag") {
                     ForEach(model.allTags, id: \.name) { t in Button(t.name) { tag = t.name } }
                 }
@@ -524,7 +524,7 @@ struct SaveSearchSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(symbol: "magnifyingglass", colour: Palette.search, title: "Keep this search as a tile")
             LabeledContent("Name") {
-                TextField("Such as Car papers", text: $name).textFieldStyle(.roundedBorder).focused($focused).accessibilityIdentifier("searchName")
+                TextField("Such as Car papers", text: $name).textFieldStyle(.seen).focused($focused).accessibilityIdentifier("searchName")
             }
             Text("Finds: \"\(model.search)\"" + (model.filter.isEmpty ? "" : " · " + model.filter.words))
                 .font(.callout).foregroundStyle(.secondary)

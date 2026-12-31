@@ -303,7 +303,7 @@ struct WebLinkSheet06: View {
                 .accessibilityIdentifier("linkIntro")
             LabeledContent("Title") {
                 VStack(alignment: .leading, spacing: 3) {
-                    TextField("What the page is", text: $link.title).textFieldStyle(.roundedBorder).focused($focus, equals: .title)
+                    TextField("What the page is", text: $link.title).textFieldStyle(.seen).focused($focus, equals: .title)
                         .accessibilityIdentifier("linkTitle")
                     if looking {
                         HStack(spacing: 5) { ProgressView().controlSize(.small); Text("Looking up the page's title…") }
@@ -316,7 +316,7 @@ struct WebLinkSheet06: View {
             }
             LabeledContent("Address") {
                 HStack(spacing: 6) {
-                    TextField("https://…", text: $link.url).textFieldStyle(.roundedBorder).focused($focus, equals: .address)
+                    TextField("https://…", text: $link.url).textFieldStyle(.seen).focused($focus, equals: .address)
                         .accessibilityIdentifier("linkAddress")
                     Button { lookUp(force: true) } label: { Label("Get title", systemImage: "arrow.clockwise") }
                         .controlSize(.small).disabled(looking || WebLinks.url(from: link.url) == nil || model.isDemo)
@@ -350,7 +350,7 @@ struct WebLinkSheet06: View {
                         if link.tags.isEmpty { Text("No tags yet").font(.callout).foregroundStyle(.secondary) }
                     }
                     HStack(spacing: 6) {
-                        TextField("Type a new tag, then ↩", text: $typedTag).textFieldStyle(.roundedBorder).focused($focus, equals: .tag)
+                        TextField("Type a new tag, then ↩", text: $typedTag).textFieldStyle(.seen).focused($focus, equals: .tag)
                             .onSubmit(addTypedTag).accessibilityIdentifier("linkTagField")
                         Menu("Pick a tag") {
                             ForEach(model.allTags.filter { t in !link.tags.contains { $0.lowercased() == t.name.lowercased() } }, id: \.name) { t in
@@ -365,7 +365,7 @@ struct WebLinkSheet06: View {
             }
             LabeledContent("Note") {
                 TextEditor(text: $link.note).font(.body).frame(height: 54)
-                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.3)))
+                    .scrollContentBackground(.hidden).modifier(SeenBox())
                     .accessibilityIdentifier("linkNote")
             }
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("linkProblem") }

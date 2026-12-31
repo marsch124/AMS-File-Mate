@@ -157,7 +157,7 @@ struct ShareSheet: View {
                     .accessibilityIdentifier("shareAddress")
             }
             row("Title") {
-                TextField("The page's name", text: $draft.title).textFieldStyle(.roundedBorder).focused($titleFocus)
+                TextField("The page's name", text: $draft.title).textFieldStyle(.seen).focused($titleFocus)
                     .accessibilityIdentifier("shareTitle")
             }
             row("Groups") {
@@ -195,13 +195,13 @@ struct ShareSheet: View {
                         }
                         .frame(maxHeight: 76)
                     }
-                    TextField("New tags, with commas between", text: $draft.typedTags).textFieldStyle(.roundedBorder)
+                    TextField("New tags, with commas between", text: $draft.typedTags).textFieldStyle(.seen)
                         .accessibilityIdentifier("shareNewTags")
                 }
             }
             row("Note") {
                 TextEditor(text: $draft.note).font(.body).frame(height: 54)
-                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.35)))
+                    .scrollContentBackground(.hidden).modifier(SeenBox())
                     .accessibilityIdentifier("shareNote")
             }
             Text("Click a group or tag to choose it: a tick and full colour mean chosen.").font(.caption).foregroundStyle(.secondary)

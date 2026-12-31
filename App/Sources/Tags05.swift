@@ -572,11 +572,11 @@ struct NameRuleSheet05: View {
             Text("When a file's name has the word, give it the tag. Capitals do not matter; the ending (.pdf) is not looked at.")
                 .fixedSize(horizontal: false, vertical: true)
             LabeledContent("The word") {
-                TextField("Such as Rechnung", text: $word).textFieldStyle(.roundedBorder).accessibilityIdentifier("nameRuleWord")
+                TextField("Such as Rechnung", text: $word).textFieldStyle(.seen).accessibilityIdentifier("nameRuleWord")
             }
             LabeledContent("The tag") {
                 HStack(spacing: 6) {
-                    TextField("Such as Invoice", text: $tag).textFieldStyle(.roundedBorder).accessibilityIdentifier("nameRuleTag")
+                    TextField("Such as Invoice", text: $tag).textFieldStyle(.seen).accessibilityIdentifier("nameRuleTag")
                     Menu("Pick a tag") { ForEach(model.allTags, id: \.name) { t in Button(t.name) { tag = t.name } } }.fixedSize()
                 }
             }

@@ -526,13 +526,13 @@ struct DetailsView: View {
             Text("New link").font(.caption.weight(.semibold)).foregroundStyle(Palette.links)
             HStack(spacing: 6) {
                 Text("Address").font(.callout).frame(width: 62, alignment: .trailing)
-                TextField("example.com, or paste a PARAGON link", text: $linkAddress).textFieldStyle(.roundedBorder)
+                TextField("example.com, or paste a PARAGON link", text: $linkAddress).textFieldStyle(.seen)
                     .focused($focus, equals: .link).onSubmit { _ = addTypedLink() }
                     .accessibilityIdentifier("linkAddress")
             }
             HStack(spacing: 6) {
                 Text("Name").font(.callout).frame(width: 62, alignment: .trailing)
-                TextField("Optional, such as Maker's page", text: $linkName).textFieldStyle(.roundedBorder)
+                TextField("Optional, such as Maker's page", text: $linkName).textFieldStyle(.seen)
                     .onSubmit { _ = addTypedLink() }
                     .accessibilityIdentifier("linkName")
             }

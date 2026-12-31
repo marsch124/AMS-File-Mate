@@ -254,6 +254,11 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.7.2", date: "31 December 2026", sections: [
+            (heading: "Fixed: boxes to type in", items: [
+                "Before: the main search had no frame at all, and at night the other boxes almost disappeared. Now: every box you type in can be seen clearly, by day and by night, also in the Share sheet.",
+            ]),
+        ]),
         Release(version: "0.7.1", date: "26 December 2026", sections: [
             (heading: "Fixed: reminders", items: [
                 "A click on a reminder while the window was closed, minimised or hidden did nothing you could see. Now the window comes back and shows the file, the group or the Inbox.",

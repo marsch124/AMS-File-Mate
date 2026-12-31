@@ -117,7 +117,7 @@ struct PersonPicker05: View {
             case .failed(let why):
                 Text("Contacts did not answer: \(why)").foregroundStyle(Palette.remove).fixedSize(horizontal: false, vertical: true)
             case .cards(let cards):
-                TextField("Find a name", text: $typed).textFieldStyle(.roundedBorder).focused($focused)
+                TextField("Find a name", text: $typed).textFieldStyle(.seen).focused($focused)
                     .accessibilityIdentifier("personSearch")
                     .onSubmit { if let first = shown(cards).first { pick(first) } }
                 let list = shown(cards)

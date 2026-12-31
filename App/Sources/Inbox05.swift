@@ -233,7 +233,7 @@ struct PutAwayRuleEditor05: View {
             SheetTitle(symbol: "arrow.turn.down.right", colour: Palette.inbox, title: draft.ruleID == nil ? "New put-away rule" : "Change put-away rule")
             Text("New files in the Inbox with these words in their name go to the folder by themselves. Files already there stay.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            TextField("Words in the name, such as Telekom", text: $draft.word).textFieldStyle(.roundedBorder)
+            TextField("Words in the name, such as Telekom", text: $draft.word).textFieldStyle(.seen)
                 .accessibilityIdentifier("putAwayRuleWord")
             HStack {
                 Text(draft.folder.isEmpty ? "No folder chosen" : draft.folder.replacingOccurrences(of: "/", with: " › "))
@@ -376,7 +376,7 @@ struct NamePaperSheet05: View {
             SheetTitle(symbol: "doc.text.viewfinder", colour: Palette.inbox, title: "Name this paper")
             Text("Now: \(item.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             DatePicker("Date", selection: $date, displayedComponents: .date)
-            TextField("From whom, such as Telekom", text: $from).textFieldStyle(.roundedBorder)
+            TextField("From whom, such as Telekom", text: $from).textFieldStyle(.seen)
                 .accessibilityIdentifier("namePaperFrom")
             let suggestions = AppModel.scanFroms05.filter { from.isEmpty || ($0.localizedCaseInsensitiveContains(from) && $0.caseInsensitiveCompare(from) != .orderedSame) }.prefix(6)
             if !suggestions.isEmpty {
@@ -386,7 +386,7 @@ struct NamePaperSheet05: View {
                     }
                 }
             }
-            TextField("What it is, such as Invoice", text: $what).textFieldStyle(.roundedBorder)
+            TextField("What it is, such as Invoice", text: $what).textFieldStyle(.seen)
                 .accessibilityIdentifier("namePaperWhat")
             HStack(spacing: 4) {
                 Text("New name:").font(.caption).foregroundStyle(.secondary)

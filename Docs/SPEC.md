@@ -838,3 +838,7 @@ Version 0.7.1, build 12. library.json stays format 5.
 - `planAll` does nothing while `LibraryStore.readOnly`, `AppModel.startedEmpty` (the file could not be read and no good one has been read since the start) or `AppModel.rootMissing` is true: the waiting reminders stay as they are, and changes to due dates or to the weekly reminder count from the next good load.
 - Permission is asked for at every plan (the Mac shows its question only once), so an "Allow" given later in System Settings counts at the next plan. Not allowed, or a reminder the Mac did not take: `AppModel.reminderProblem`, a red line in Settings › General › Weekly tidy reminder (`reminderProblem`). "Could not be set" goes when a later plan succeeds.
 - A click on a reminder (`AppModel.openFromReminder`): brings the window back when it is closed, minimised or hidden (the rest follows 0.5 seconds later); a file or group that is gone gives a red line; with a sheet open the page, the group and the file's details all wait until that sheet is closed (`ReminderWait`).
+
+## 0.7.2 (13), 31 December 2026 — boxes to type in
+
+Every text box stands in one clear box, the same by day and night: `SeenBox` (`App/Sources/SeenBox.swift`, also built into the Share extension). Typed fields use `.textFieldStyle(.seen)` (before: Apple's rounded frame). The main search got a framed capsule like the small search box; the note of a web link (window and Share sheet) uses the same box. Boxes that already had their own fill and frame are unchanged.
