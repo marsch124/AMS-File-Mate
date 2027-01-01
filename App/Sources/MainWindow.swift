@@ -406,6 +406,7 @@ struct GroupTile: View {
                 model.keepUndo(model.startUndo(group.archived ? "Bring back" : "Archive"))
                 model.library.setArchived(!group.archived, group: group.id); model.save(); model.tick += 1; Reminders.shared.planAll(model)
             }
+            ParagonGroupButton08(group: group)
             GroupMenu05(group: group)
         }
         .accessibilityIdentifier("group-\(group.name)")
@@ -1163,6 +1164,7 @@ struct FileListPage: View {
                             .keyboardShortcut("o", modifiers: [.command, .option])
                         Button { model.copyGroup(id) } label: { Label("Copy all its files to…", systemImage: "doc.on.doc.fill") }
                             .keyboardShortcut("c", modifiers: [.command, .control, .option])
+                        ParagonGroupButton08(group: g)
                         Divider()
                         Button { model.groupEdit = GroupEdit(parent: id) } label: { Label("New group inside", systemImage: "plus") }
                         Button {

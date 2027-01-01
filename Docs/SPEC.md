@@ -254,7 +254,7 @@ keys (their shortcuts would otherwise act on rows that are not selected).
 - Nothing selected, files outside iCloud Drive, or no permission to ask Finder: the panel says so in words
   (with a button to System Settings for the permission).
 - Settings › General: switch for the key; a red line if another app holds ⌃⌥G.
-- Check link (no key needed): `amsfilemate://panel`. Pages: `amsfilemate://page/<start|folders|tags|groups|recent|settings>`.
+- Check link (no key needed): `amsfilemate://panel`. All links: see 0.8 at the end. Pages: `amsfilemate://page/<start|folders|tags|groups|recent|settings>`.
 
 ## Settings
 
@@ -842,3 +842,53 @@ Version 0.7.1, build 12. library.json stays format 5.
 ## 0.7.2 (13), 31 December 2026 — boxes to type in
 
 Every text box stands in one clear box, the same by day and night: `SeenBox` (`App/Sources/SeenBox.swift`, also built into the Share extension). Typed fields use `.textFieldStyle(.seen)` (before: Apple's rounded frame). The main search got a framed capsule like the small search box; the note of a web link (window and Share sheet) uses the same box. Boxes that already had their own fill and frame are unchanged.
+
+## 0.8 (14), 1 January 2027 — a group in a PARAGON project, links that always show the window
+
+Version 0.8, build 14. library.json stays format 5. Code: `Core/…/More08.swift`, `App/Sources/Links08.swift`.
+
+**Add to PARAGON project…** (`groupToParagon`, mark `paperplane`): a group tile's right-click menu (start page, Groups
+page, groups inside a group), the group page's Share and more, and the Group menu. No key. It opens
+`amspara-pick://capture?text=[<name>](<link>)&pick=project&note=1`; `+` is written %2B. Title: one line, spaces collapsed,
+`[ ]` → `( )`, at most 200 letters, "Group" when empty. Lines said: "Handed to PARAGON. Choose the project there. To take
+it out again later, do that in PARAGON." (only after the Mac says the link was opened) · only `amspara` opens → to
+its Inbox, "Update PARAGON to choose a project. Sent to its Inbox." · neither → "PARAGON is not on this Mac." · not opened →
+"PARAGON did not open, so nothing was handed over. Try again." A second click while one is on its way does nothing.
+After 10 seconds without an answer from the Mac it can be
+tried again. File Mate keeps nothing about it; taking it out happens in PARAGON. A group that was renamed and is added again to the
+same project gives a second line there, because the address holds the name.
+
+**Group link** `amsfilemate://group/<id>?name=<name>`: everything but letters, digits and `-._~` is percent-encoded in the
+name. `Library.findGroup`: 1. by id (inner and archived groups too); 2. the group it was joined into, through several joins,
+with the line "A was joined into B."; 3. by name, without capitals and accents, only when exactly one group has it;
+several → a red line says so; 4. "The group "<name>" is not in this Mac's list. It was
+joined, removed, or has not arrived from iCloud yet." Names from a link are cleaned
+and shown with at most 60 letters. Opening a link writes nothing of its own.
+
+**Joined groups**: the removed group stays as a mark (as before); its `cover` now holds the id of the group it went into.
+`cover` has been in the format since 0.3, nothing reads it on a removed group, and 0.7 keeps it when it saves. (A new
+field would not work: 0.7 reads only the fields it knows and drops the others when it saves.) Joins made
+by 0.7 or earlier leave no such id: their old links go on to steps 3 and 4.
+
+**All links** (`file`, `group`, `due`, `page`) go through `bringWindow08`: unhide, bring forward, un-minimise or open the
+window, asked again once a second up to 10 seconds while the app starts. With a sheet open they wait until it is closed
+(`whenNoSheet08`); a file whose details are open already stays as it is. All but `page` wait for the library (`whenLibraryIsHere08`, every 3 seconds, with
+a line that says so): a file while library.json cannot be read yet or iCloud Drive is missing, up to a minute (a Mac without
+any library opens it at once); `group` and `due` also when there is no library file, then only about 6 seconds. For `group`
+and `due` a file from a newer version or a damaged one is said at once. Only the last click counts: a newer one drops what
+still waits, and its line. Reminders use the same way (a reminder of a joined group opens the group it went into).
+`panel` still opens only the Finder panel. An unknown link gives a red line.
+
+**Details saves only what changed** (`Library.saveDetails`, `DetailsFields`): Save first reads what came meanwhile, then
+compares note, links, due date, repeat and early reminder each with what Details started from, and writes only those that differ.
+A new due date always brings its own repeat and early reminder. While library.json cannot be read, or comes from a newer
+version, Save writes nothing (no tags, no Finder comment), says so and keeps Details open; groups made there stay with it.
+Links are added and taken out one by one when the list changed meanwhile. A note changed on both sides: his text, the other
+below it.
+Known limit: when Details is saved on a Mac that saw no library file at all, and the library arrives later with its own
+record of the same file, the newer record wins as in 0.7: a due date, repeat or pin that only the older one had is lost (note and links are joined).
+
+**Marks**: `checkmark.circle` means only Done; PARAGON task has `text.badge.plus` (was `checkmark.circle`).
+
+**Tests**: `More08Tests` (Details writes only what changed; a cleared date stays cleared on two Macs; odd names through the hand-over and back; finding: id, name, joined twice, removed, several).
+Picture run: `shots08` checks `groupLink`, `groupLinkJoined`, `groupLinkGone`.

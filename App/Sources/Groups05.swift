@@ -420,22 +420,6 @@ extension AppModel {
         if case .group(let shown) = page, shown == from { page = .group(into) }
         say("Joined \(a.name) into \(b.name). The files stay where they are.", undo: true)
     }
-
-    /// amsfilemate://due/<key> (the link in each Calendar item): opens the file's details or the group.
-    func openDue05(_ url: URL) {
-        guard let key = CalendarWorker05.key(of: url) else { return }
-        let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let id = UUID(uuidString: parts[1]) else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        search = ""
-        if parts[0] == "file", let r = library.record(id: id), Rules.isSafePath(r.path) {
-            if entry(r.path).exists { detailsPaths = [r.path] } else { say("\((r.path as NSString).lastPathComponent) was not found. It may have been moved or removed.", error: true) }
-        } else if parts[0] == "group", library.liveGroups.contains(where: { $0.id == id }) {
-            page = .group(id)
-        } else {
-            say("This due item is no longer in AMS File Mate.", error: true)
-        }
-    }
 }
 
 // MARK: - 5 Due items in the Mac's Calendar app
@@ -561,7 +545,7 @@ final class CalendarWorker05: @unchecked Sendable {
 
     /// The key in an item's link amsfilemate://due/<key>.
     static func key(of url: URL?) -> String? {
-        guard let url, url.scheme == "amsfilemate", url.host == "due" else { return nil }
+        guard let url, url.scheme?.lowercased() == "amsfilemate", url.host?.lowercased() == "due" else { return nil }
         let k = String(url.path.dropFirst())
         return k.isEmpty ? nil : k
     }

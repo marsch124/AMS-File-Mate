@@ -129,6 +129,8 @@ enum GuideData {
             GuideLine("New group › Start from a template: a ready tick list and due date, such as Tax year. Settings › Group templates keeps them."),
             GuideLine("Remind me: on the day only, or also 1 day to 1 month before."),
             GuideLine("Right-click a group › Join into…: all its files and its note go into another group."),
+            GuideLine("Right-click a group › Add to PARAGON project…: PARAGON asks which project, and keeps a link to the group there."),
+            GuideLine("That link opens the group here again, also after you renamed it or joined it into another. To take the link out, do that in PARAGON."),
         ], marks: [(1, 0.37, 0.24), (2, 0.45, 0.33), (3, 0.755, 0.14), (4, 0.19, 0.63), (5, 0.522, 0.63), (6, 0.608, 0.72), (7, 0.27, 0.224)]),
         GuidePart(title: "Details and the Finder panel", symbol: "keyboard.fill", colour: Palette.links, picture: "guide-details", lines: [
             GuideLine("Select files in Finder and press ⌃⌥G, right-click them and choose File Mate…, or drop them on the Dock icon."),
@@ -210,6 +212,8 @@ enum GuideData {
         GuideSign(RepeatMark(), "The repeat mark: the due date comes back every month or every year."),
         GuideSign(DoneButton(repeats: .month) {}, "Done: a repeating due date moves on to the next one; a single one goes."),
         GuideSign(Image(systemName: "checkmark.circle").foregroundStyle(Palette.due), "The small tick on a Calendar item: the same as Done, for that file or group."),
+        GuideSign(Image(systemName: "paperplane"), "Add to PARAGON project: a link to the group goes to a project you choose in PARAGON."),
+        GuideSign(Image(systemName: "text.badge.plus").foregroundStyle(Palette.paragon), "PARAGON task: a new task in PARAGON's Inbox, with a link back to the file."),
         GuideSign(Text("Car").font(.caption2).foregroundStyle(Palette.colour(named: "blue")).padding(.horizontal, 3)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Palette.colour(named: "blue").opacity(0.16))),
                   "On the calendar: due that day. A paler one: a repeating date coming back."),
@@ -254,6 +258,34 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.8", date: "1 January 2027", sections: [
+            (heading: "New: a group in a PARAGON project", items: [
+                "Right-click a group › Add to PARAGON project…. Also on the group's own page under Share and more, and in the Group menu at the top of the screen.",
+                "PARAGON opens and asks which project. The project then has a link to the group under Material. Cancel in PARAGON adds nothing.",
+                "A click on that link in PARAGON opens the group here. The files stay where they are, and nothing in the group changes.",
+                "To take the link out of the project again, do that in PARAGON.",
+                "The link still finds the group after you gave it a new name, archived it, put it inside another group, or joined it into another one (a line then says which).",
+                "If the group is not found, a red line says that it is not in this Mac's list: it was joined, removed, or has not arrived from iCloud yet. If a new group has the same name, that one opens.",
+                "With an older PARAGON that cannot ask for a project, the link goes to PARAGON's Inbox and a line says so. Without PARAGON on this Mac, a line says that.",
+            ]),
+            (heading: "Fixed: links into File Mate", items: [
+                "Before: a link to a file, or a click on a due item in the Calendar app, showed nothing when the window was closed. Now every link brings the window back: closed, minimised, hidden, or with the app not running.",
+                "Before: a link clicked while a sheet was open could throw away what you had typed there. Now a line says that it opens as soon as you close the sheet, and then it does.",
+                "Right after the start your groups and notes may still be coming from iCloud. A link or a reminder then waits for them, up to a minute, and says so.",
+                "A link that is wrong or incomplete says so. Before: nothing happened.",
+            ]),
+            (heading: "Fixed: Details never wipes what it did not show", items: [
+                "Before: when a file's note, links or due date arrived from iCloud or from another Mac while its Details were open, Save could replace them with the old or empty ones. Now Save writes only what you changed there.",
+                "If your groups and notes are still coming from iCloud when you press Save, Details stays open with what you typed and says so.",
+                "If they were saved by a newer File Mate on another Mac, Details stays open too and says to update this Mac. Before: it closed, and what you typed was lost.",
+                "The line that Finder's own comment was left as it was no longer comes when the comment already is your note.",
+                "If you wrote in a note and another text for it arrived meanwhile, both stay: yours on top, the other below.",
+            ]),
+            (heading: "Changed: one mark, one meaning", items: [
+                "Before: the ring with a tick stood for Done and also for PARAGON task. Now it only means Done. PARAGON task in Details has its own mark, lines with a plus; its words, its place and its key (⇧⌘P) are the same.",
+            ]),
+            (heading: "Unchanged", items: ["Everything else. The file with your groups, notes and links keeps format 5, so a Mac with 0.7 keeps working next to this one. A group joined on a Mac that still has 0.7 is not found by its old link."]),
+        ]),
         Release(version: "0.7.2", date: "31 December 2026", sections: [
             (heading: "Fixed: boxes to type in", items: [
                 "Before: the main search had no frame at all, and at night the other boxes almost disappeared. Now: every box you type in can be seen clearly, by day and by night, also in the Share sheet.",

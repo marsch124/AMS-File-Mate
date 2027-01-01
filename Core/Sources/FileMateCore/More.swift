@@ -492,9 +492,9 @@ public enum AppLinks {
 
     /// The path of an amsfilemate://file link, when it is a safe one.
     public static func path(from url: URL) -> String? {
-        guard url.scheme == "amsfilemate", url.host == "file",
+        guard url.scheme?.lowercased() == "amsfilemate", url.host?.lowercased() == "file",
               let p = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "path" })?.value,
-              Rules.isSafePath(p) else { return nil }
+              Rules.isSafePath(p), !p.contains("\0") else { return nil }
         return p
     }
 

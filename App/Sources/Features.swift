@@ -567,6 +567,7 @@ extension AppModel {
     func writeFinderComment(_ path: String, note: String, oldNote: String) {
         guard !isDemo, UserDefaults.standard.object(forKey: "noteInFinder") as? Bool ?? true, note != oldNote else { return }
         guard let now = finderComment(path) else { return }
+        if now == note { return }   // it is there already (the other Mac wrote it)
         guard now.isEmpty || now == oldNote else {
             say("Your note is saved. Finder's own comment on this file was left as it was, because you wrote it in Finder.")
             return
@@ -784,7 +785,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
 extension AppModel {
     /// The main window, also when it is minimised or hidden with the app.
-    private var reminderWindow: NSWindow? {
+    var reminderWindow: NSWindow? {
         mainWindow06 ?? NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true }
             ?? NSApp.windows.first { $0.canBecomeMain && !($0 is NSPanel) && ($0.isMiniaturized || NSApp.isHidden) }
     }
@@ -792,32 +793,18 @@ extension AppModel {
     /// A click on a reminder. The window may be closed, minimised or hidden: it comes back. What the reminder is about
     /// may be gone: a line says so. A sheet may be open: everything waits until it is closed, so nothing typed there is lost.
     func openFromReminder(path: String?, page wanted: String?, group: UUID?) {
-        let window = reminderWindow
-        let ready = window?.isVisible == true
-        NSApp.unhide(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        if let window, window.isMiniaturized { window.deminiaturize(nil) }
-        else if !ready { WindowOpener.open?() }
-        if ready { showFromReminder(path: path, page: wanted, group: group); return }
-        // The window is just coming: the rest goes on once it is there.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            MainActor.assumeIsolated { self?.showFromReminder(path: path, page: wanted, group: group) }
-        }
+        bringWindow08 { [weak self] in self?.showFromReminder(path: path, page: wanted, group: group) }
     }
 
     private func showFromReminder(path: String?, page wanted: String?, group: UUID?) {
-        let path = path.flatMap { Rules.isSafePath($0) ? $0 : nil }
-        let name = path.map { ($0 as NSString).lastPathComponent }
-        if let group, !library.activeGroups.contains(where: { $0.id == group }) { say("The group of that reminder is no longer among your groups.", error: true); return }
-        if let path, let name, !entry(path).exists { say("\(name) was not found. It may have been moved or removed.", error: true); return }
-        if let window = reminderWindow, window.attachedSheet != nil {
-            say("\(name ?? (group == nil ? "The Inbox" : "The group")) opens as soon as you close the sheet that is open.", error: true)
-            ReminderWait.shared.untilSheetCloses(on: window) { [weak self] in self?.openFromReminder(path: path, page: wanted, group: group) }
-            return
-        }
-        if wanted == "inbox" { search = ""; page = .inbox }
-        if let group { search = ""; page = .group(group) }
-        if let path { search = ""; detailsPaths = [path] }
+        let again: @MainActor () -> Void = { [weak self] in self?.openFromReminder(path: path, page: wanted, group: group) }
+        if let path, Rules.isSafePath(path) { openFile08(path, again: again) }
+        else if let group {
+            whenLibraryIsHere08 { [self] in
+                if case .group(let id, let joined) = library.findGroup(.init(id: group, name: "")) { showGroup08(id, joined: joined, again: again) }
+                else { say("The group of that reminder is not in this Mac's list. It was joined, removed, or has not arrived from iCloud yet.", error: true) }
+            }
+        } else if wanted == "inbox" { whenNoSheet08("The Inbox", again: again) { search = ""; page = .inbox } }
     }
 }
 
@@ -826,6 +813,12 @@ extension AppModel {
 final class ReminderWait {
     static let shared = ReminderWait()
     private var watcher: NSObjectProtocol?
+
+    /// A newer link or reminder takes its place.
+    func drop() {
+        if let watcher { NotificationCenter.default.removeObserver(watcher) }
+        watcher = nil
+    }
 
     func untilSheetCloses(on window: NSWindow, _ work: @escaping @MainActor () -> Void) {
         if let watcher { NotificationCenter.default.removeObserver(watcher) }

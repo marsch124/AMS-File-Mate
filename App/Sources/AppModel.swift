@@ -60,6 +60,8 @@ final class AppModel: ObservableObject {
     var startedEmpty = false
     /// A good file has been read since the start.
     var hasRead = false
+    /// The file was written by a newer AMS File Mate (0.8: a link then says so instead of waiting).
+    var libraryTooNew = false
     /// Why no reminder can come, for Settings; nil when all is well.
     @Published var reminderProblem: String?
     /// The files whose details sheet is open in the main window.
@@ -140,6 +142,7 @@ final class AppModel: ObservableObject {
     // MARK: The app's own file
 
     func loadLibrary() {
+        libraryTooNew = false
         switch store.load() {
         case .fresh:
             storeProblem = nil
@@ -148,6 +151,7 @@ final class AppModel: ObservableObject {
             hasRead = true; startedEmpty = false
             storeProblem = nil
         case .newer:
+            libraryTooNew = true
             storeProblem = "Your groups, notes and links were saved by a newer AMS File Mate on another Mac. Update this Mac's app to change them; until then nothing is saved here."
         case .damaged(copy: ""):
             storeProblem = "The file with your groups, notes and links is there but cannot be read right now (it may still be coming from iCloud). Nothing is saved until it can be read. Bring the app to the front again in a moment."
@@ -183,8 +187,8 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called when the app comes to the front: picks up what another device saved, and files moved in Finder.
-    func cameToFront() {
+    /// Reads what another device saved meanwhile, or the file itself when it could not be read before.
+    func pickUpLibrary() {
         if store.readOnly {
             loadLibrary()
         } else if store.changedOnDisk() {
@@ -195,9 +199,15 @@ final class AppModel: ObservableObject {
                 undoStep = nil   // the other Mac's changes must not be undone from here
             // Started while iCloud Drive was not there, and the file that came back cannot be read: the same as a damaged start.
             case .damaged(let copy) where !copy.isEmpty && !hasRead && library.dueFiles.isEmpty && library.dueGroups.isEmpty: sayDamaged(copy)
+            case .newer: loadLibrary()   // 0.8: says so at once (the band) and notes it; the library here stays as it is
             default: break
             }
         }
+    }
+
+    /// Called when the app comes to the front: picks up what another device saved, and files moved in Finder.
+    func cameToFront() {
+        pickUpLibrary()
         rootMissing = !FileManager.default.fileExists(atPath: root.path)
         heal()
         tagCache = [:]
@@ -210,11 +220,11 @@ final class AppModel: ObservableObject {
         writeShareChoices07()
     }
 
-    func say(_ text: String, error: Bool = false, undo: Bool = false) {
+    func say(_ text: String, error: Bool = false, undo: Bool = false, seconds: UInt64? = nil) {
         let n = Notice(text: text, isError: error, undo: undo && undoStep != nil)
         notice = n
         // A line with Undo stays longer, so there is time to press it.
-        let wait: UInt64 = error ? 8_000_000_000 : (n.undo ? 8_000_000_000 : 3_000_000_000)
+        let wait: UInt64 = seconds.map { $0 * 1_000_000_000 } ?? (error ? 8_000_000_000 : (n.undo ? 8_000_000_000 : 3_000_000_000))
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: wait)
             if self?.notice == n { self?.notice = nil }

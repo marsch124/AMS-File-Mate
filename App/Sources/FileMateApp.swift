@@ -39,6 +39,8 @@ struct FileMateApp: App {
             PasteCommands06(model: model)
             CommandMenu("Group") {
                 let id: UUID? = { if case .group(let id) = model.page, model.search.isEmpty { return id }; return nil }()
+                Button("Add to PARAGON Project…") { if let id { model.groupToParagon08(id) } }.disabled(id == nil)
+                Divider()
                 Button("Make One PDF of Its PDFs…") { if let id { model.combinePDFs(id) } }
                     .keyboardShortcut("p", modifiers: [.command, .control, .option]).disabled(id == nil)
                 Button("Send Its Files by Mail…") { if let id { model.emailGroup(id) } }
@@ -101,37 +103,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {}
 
     /// Check links: amsfilemate://panel (as the Finder key), amsfilemate://page/<start|folders|tags|groups|recent|inbox|calendar|settings>,
-    /// amsfilemate://file?path=… (0.3, a file's details: the link Copy link makes).
+    /// amsfilemate://file?path=… (0.3, a file's details: the link Copy link makes), amsfilemate://due/<key> (0.5, Calendar items),
+    /// amsfilemate://group/<id>?name=… (0.8, the link kept in a PARAGON project).
     /// 0.3: files dropped on the app's Dock icon open the small panel for them.
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter(\.isFileURL)
         if !files.isEmpty { panel.show(for: files) }
-        for url in urls where url.scheme == "amsfilemate" {
-            let model = AppModel.shared
-            switch url.host {
-            case "file":
-                guard let path = AppLinks.path(from: url) else { continue }
-                NSApp.activate(ignoringOtherApps: true)
-                model.search = ""
-                if model.entry(path).exists { model.detailsPaths = [path] } else { model.say("\((path as NSString).lastPathComponent) was not found. It may have been moved or removed.", error: true) }
+        // 0.8: every link brings the window (closed, minimised, hidden, app just starting); see Links08.swift.
+        let model = AppModel.shared
+        for url in urls where url.scheme?.lowercased() == "amsfilemate" {
+            switch url.host?.lowercased() {
+            case "file": model.openFileLink08(url)
+            case "group": model.openGroupLink08(url)
+            case "due": model.openDueLink08(url)   // 0.5: the link in an item of the Calendar app
+            case "page": model.openPageLink08(url) // 0.5: a desktop widget opens a page
             case "panel": panel.showForFinderSelection()
-            case "due": model.openDue05(url)   // 0.5: the link in an item of the Calendar app
-            case "page":
-                // 0.5: a desktop widget opens a page; the window may be closed, so open it again.
-                NSApp.activate(ignoringOtherApps: true)
-                if let w = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }) { w.makeKeyAndOrderFront(nil) } else { WindowOpener.open?() }
-                model.search = ""
-                switch url.lastPathComponent {
-                case "folders": model.page = .folders
-                case "tags": model.page = .tags
-                case "groups": model.page = .groups
-                case "recent": model.page = .recent
-                case "inbox": model.page = .inbox
-                case "calendar": model.page = .calendar
-                case "settings": model.page = .settings
-                default: model.page = .start
-                }
-            default: break
+            default: model.bringWindow08 { model.say("AMS File Mate does not know this link. It may need a newer version.", error: true) }
             }
         }
     }

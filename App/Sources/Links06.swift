@@ -219,8 +219,11 @@ extension EditKeys {
 /// Edit menu: Cut, Copy, Paste (⌘V also takes a copied web link), Paste Link, Select All.
 struct PasteCommands06: Commands {
     @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // 0.8: known from the start, also when the app starts without its window.
+        let _ = { if WindowOpener.open == nil { let open = openWindow; WindowOpener.open = { open(id: "main") } } }()
         CommandGroup(replacing: .pasteboard) {
             Button("Cut") { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }.keyboardShortcut("x", modifiers: .command)
             Button("Copy") { NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil) }.keyboardShortcut("c", modifiers: .command)

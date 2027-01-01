@@ -56,6 +56,7 @@
 		C0A542DF7037895702A712EA /* guide-history-night.png in Resources */ = {isa = PBXBuildFile; fileRef = 4AB70256DE40BF53F361AF71 /* guide-history-night.png */; };
 		C4833F23FEB6C083C42F1476 /* Demo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FADAD397A0AEFD634D4E6A7 /* Demo.swift */; };
 		C76E8094BD7788511666A631 /* Views04.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5097E0152489D22E8EF92CE4 /* Views04.swift */; };
+		C78728475FC3772C803E52E7 /* Links08.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB9F000DFAC1B719B9BBE8CC /* Links08.swift */; };
 		D034A55A22FD6272FF0F974D /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34BC3088A9C5BFC0FE0A7D27 /* ShareViewController.swift */; };
 		D1BCAD79270FCDD3376BD88D /* Share07.swift in Sources */ = {isa = PBXBuildFile; fileRef = 198622535287230B64AAB1BA /* Share07.swift */; };
 		DA2A247B22AB6914E89B3BE3 /* Features04.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA189C66617905890A7C7C5 /* Features04.swift */; };
@@ -152,6 +153,7 @@
 		B35A42855EC5FEE593C6577A /* guide-inbox-day.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-inbox-day.png"; sourceTree = "<group>"; };
 		B7AF2D010F87EA422F3215BD /* Guide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guide.swift; sourceTree = "<group>"; };
 		BA030D9A3FAB18E2945499AE /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
+		BB9F000DFAC1B719B9BBE8CC /* Links08.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Links08.swift; sourceTree = "<group>"; };
 		CC6A803926783DB1E502121B /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		D1374C53B89858DD70B2D18C /* Details.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Details.swift; sourceTree = "<group>"; };
 		E18085222237B4006AC9AE82 /* guide-jump-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-jump-night.png"; sourceTree = "<group>"; };
@@ -217,6 +219,7 @@
 				09517C7CDF62D48C975F455D /* Inbox05.swift */,
 				A1C64B7586B04673D1614942 /* Intents.swift */,
 				0900451A3C950B2C57216FC0 /* Links06.swift */,
+				BB9F000DFAC1B719B9BBE8CC /* Links08.swift */,
 				CC6A803926783DB1E502121B /* MainWindow.swift */,
 				54D31E5ECF553675178DF003 /* More05App.swift */,
 				1012AF593C36809C0406C187 /* More05Finder.swift */,
@@ -484,6 +487,7 @@
 				02A88AF22A641AE88D552617 /* Inbox05.swift in Sources */,
 				6BA37A3880863AC337DB1F06 /* Intents.swift in Sources */,
 				92A268D503F465166365E6C9 /* Links06.swift in Sources */,
+				C78728475FC3772C803E52E7 /* Links08.swift in Sources */,
 				206B191A56AFD1410F208874 /* MainWindow.swift in Sources */,
 				1784652054BCEAD3B52A2489 /* More05App.swift in Sources */,
 				E23D939D30A2C452379827AA /* More05Finder.swift in Sources */,
@@ -547,7 +551,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = D24ENP83QQ;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = App/Config/Info.plist;
@@ -555,7 +559,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSFileMate;
 				PRODUCT_NAME = "AMS File Mate";
 				SDKROOT = macosx;
@@ -570,7 +574,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = D24ENP83QQ;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = "App/Config/Widgets-Info.plist";
@@ -579,7 +583,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSFileMate.Widgets;
 				PRODUCT_NAME = AMSFileMateWidgets;
 				SDKROOT = macosx;
@@ -594,7 +598,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = D24ENP83QQ;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = "App/Config/Share-Info.plist";
@@ -603,7 +607,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSFileMate.Share;
 				PRODUCT_NAME = AMSFileMateShare;
 				SDKROOT = macosx;
@@ -674,7 +678,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = D24ENP83QQ;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = "App/Config/Share-Info.plist";
@@ -683,7 +687,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSFileMate.Share;
 				PRODUCT_NAME = AMSFileMateShare;
 				SDKROOT = macosx;
@@ -698,7 +702,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = D24ENP83QQ;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = "App/Config/Widgets-Info.plist";
@@ -707,7 +711,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSFileMate.Widgets;
 				PRODUCT_NAME = AMSFileMateWidgets;
 				SDKROOT = macosx;
@@ -723,7 +727,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = D24ENP83QQ;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = App/Config/Info.plist;
@@ -731,7 +735,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.2;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSFileMate;
 				PRODUCT_NAME = "AMS File Mate";
 				SDKROOT = macosx;

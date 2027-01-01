@@ -23,8 +23,12 @@ final class DetailsDraft: ObservableObject, Identifiable {
     /// 0.5: a reminder this many days before the due date too.
     @Published var remindDays = 0
     let initialNote: String
-    /// Groups made in this window; they go again on Cancel.
-    var createdGroups: [UUID] = []
+    /// 0.8: what the file's record held when Details opened; Save writes only what differs from it.
+    var start: DetailsFields
+    /// Why the last Save wrote nothing at all; nil when it wrote.
+    var notSaved: String?
+    /// Groups made in this window; they go again on Cancel. 0.8: the groups themselves, so they survive the library arriving.
+    var createdGroups: [FileGroup] = []
 
     var single: Bool { paths.count == 1 }
 
@@ -48,6 +52,7 @@ final class DetailsDraft: ObservableObject, Identifiable {
         links = initialLinks
         note = record?.note ?? ""
         initialNote = record?.note ?? ""
+        start = DetailsFields(record)
         due = record?.due
         repeats = record?.repeats ?? .never
         remindDays = record?.remindDaysBefore ?? 0
@@ -55,12 +60,20 @@ final class DetailsDraft: ObservableObject, Identifiable {
 
     /// Cancel: a group made here and not saved goes again.
     func cancel(in model: AppModel) {
-        model.library.groups.removeAll { createdGroups.contains($0.id) }
+        model.library.groups.removeAll { g in createdGroups.contains { $0.id == g.id } }
         createdGroups = []
     }
 
     /// Writes everything. Says false when a tag could not be set (the reason is shown by the app).
     func save(to model: AppModel) -> Bool {
+        // 0.8: first what came meanwhile (another Mac, or the library itself when it was not here yet). A group made here stays.
+        model.pickUpLibrary()
+        for g in createdGroups where !model.library.groups.contains(where: { $0.id == g.id }) { model.library.groups.append(g) }
+        // The library cannot be written: nothing is (no tags and no Finder comment either), and Details stays open with what he typed.
+        notSaved = !model.store.readOnly ? nil
+            : model.libraryTooNew ? "Not saved: update File Mate on this Mac."
+            : "Not saved yet: your groups and notes are still coming from iCloud. Press Save again in a moment."
+        if notSaved != nil { return false }
         model.keepUndo(model.startUndo(single ? "Details" : "Details of \(paths.count) files", tagPaths: paths))
         let added = tags.filter { !initialTags.contains($0) }
         let removed = initialTags.filter { !tags.contains($0) }
@@ -74,17 +87,9 @@ final class DetailsDraft: ObservableObject, Identifiable {
         for g in groups.subtracting(initialGroups) { for p in paths { model.library.setMember(path: p, of: g, member: true) } }
         for g in initialGroups.subtracting(groups) { for p in paths { model.library.setMember(path: p, of: g, member: false) } }
         if single {
-            let record = model.library.record(forPath: paths[0])
-            let cleanNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            if record != nil || !cleanNote.isEmpty || !links.isEmpty {
-                model.library.setNote(cleanNote, links: links, forPath: paths[0])
-            }
-            if record?.due != due { model.library.setDue(due, path: paths[0]) }
-            let wanted: Repeat = due == nil ? .never : repeats
-            if (record?.repeats ?? .never) != wanted { model.library.setRepeat(wanted, path: paths[0]) }
-            let early = due == nil ? 0 : remindDays
-            if (model.library.record(forPath: paths[0])?.remindDaysBefore ?? 0) != early { model.library.setRemindDays(early, path: paths[0]) }
-            model.writeFinderComment(paths[0], note: cleanNote, oldNote: initialNote.trimmingCharacters(in: .whitespacesAndNewlines))
+            model.library.saveDetails(from: start, to: DetailsFields(note: note, links: links, due: due, repeats: repeats, remindDays: remindDays), path: paths[0])
+            let written = model.library.record(forPath: paths[0])?.note ?? ""
+            model.writeFinderComment(paths[0], note: written, oldNote: start.note)
         }
         for p in paths {
             model.library.touch(path: p)
@@ -161,8 +166,11 @@ struct DetailsView: View {
 
     private func save() {
         if addingLink, !linkAddress.trimmingCharacters(in: .whitespaces).isEmpty, !addTypedLink() { return }
-        draft.createdGroups = []
-        if draft.save(to: model) { close() } else { draft.message = "Some tags could not be set. The rest is saved." }
+        let saved = draft.save(to: model)
+        // Groups made here are kept once saved; when nothing was written, Cancel still takes them away.
+        if draft.notSaved == nil { draft.createdGroups = [] }
+        if saved { close() }
+        else { draft.message = draft.notSaved ?? "Some tags could not be set. The rest is saved." }
     }
 
     // MARK: Parts
@@ -205,6 +213,8 @@ struct DetailsView: View {
                                         model.markDone(path: draft.paths[0])
                                         let r = model.library.record(forPath: draft.paths[0])
                                         draft.due = r?.due; draft.repeats = r?.repeats ?? .never; draft.remindDays = r?.remindDaysBefore ?? 0
+                                        let now = DetailsFields(r)
+                                        draft.start.due = now.due; draft.start.repeats = now.repeats; draft.start.remindDays = now.remindDays
                                     }
                                 }
                             }
@@ -213,7 +223,7 @@ struct DetailsView: View {
                 }
                 row("square.and.arrow.up", Palette.paragon, "Send") {
                     HStack(spacing: 6) {
-                        Button { model.paragonTask(draft.paths[0]) } label: { chip("PARAGON task", "checkmark.circle", Palette.paragon, key: "⇧⌘P") }
+                        Button { model.paragonTask(draft.paths[0]) } label: { chip("PARAGON task", "text.badge.plus", Palette.paragon, key: "⇧⌘P") }
                             .buttonStyle(.plain).focusable(false)
                             .keyboardShortcut("p", modifiers: [.command, .shift])
                             .help("Puts a task in PARAGON's Inbox with a link back to this file.")
@@ -442,7 +452,7 @@ struct DetailsView: View {
             let colour = Palette.groupColours[model.library.liveGroups.count % Palette.groupColours.count]
             let group = model.library.addGroup(name: name, colour: colour, symbol: "square.stack.3d.up")
             draft.groups.insert(group.id)
-            draft.createdGroups.append(group.id)
+            draft.createdGroups.append(group)
         }
         return nil
     }

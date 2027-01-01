@@ -199,6 +199,10 @@ extension Library {
         if groups[b].parent == from { groups[b].parent = src.parent }
         groups[b].changed = now
         groups[a].removed = true; groups[a].files = []; groups[a].changed = now
+        // 0.8: the mark that stays remembers where the group went, so a link to it still opens the right one (findGroup).
+        // `cover` has been in the file since 0.3 and nothing reads it on a removed group, so the format stays 5 and a Mac
+        // with 0.7 keeps it when it saves. A group's id is never a file's id, so it cannot be taken for a cover picture.
+        groups[a].cover = into
         webLinksJoined(from: from, into: into, now: now)
         return true
     }
