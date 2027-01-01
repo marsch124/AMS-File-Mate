@@ -892,3 +892,15 @@ record of the same file, the newer record wins as in 0.7: a due date, repeat or 
 
 **Tests**: `More08Tests` (Details writes only what changed; a cleared date stays cleared on two Macs; odd names through the hand-over and back; finding: id, name, joined twice, removed, several).
 Picture run: `shots08` checks `groupLink`, `groupLinkJoined`, `groupLinkGone`.
+
+## 0.8.1 (15), 1 January 2027 — search in every long list
+
+Two lists are used, both with search on top, ready to type in.
+
+- **PickList** (the app's own, as behind "+ Tag" and "+ Group"; several, put on and take off, coloured marks). Now also: a file's right-click › Tags › Choose tags…, and › Groups › Choose groups… (sheet `FilePickSheet09` with Done / esc). A tick means every chosen file has it. Typing a new tag name and ↩ makes it and puts it on; typing an unknown group name and ↩ opens the new-group editor with the files. "New tag…", "New group…", "Copy tags" and "Paste tags" stay in the menus.
+- **SearchPick** (`App/Sources/SearchPick.swift`, copied unchanged from AMS-Claude-Rules; also in the Share extension). Used by: filter bar tags (`filterTags`, several, "Without a tag" pinned); Pick a tag / Pick (`rulePickTag`, `folderPickTag`, `nameRulePickTag`, `setPickTag`, `linkPickTag`); Inside for tags (`tagEditInside`, `putInsidePicker`, "At the top" pinned); group Inside (`groupParent`) and tag-set group (`setGroup`), "No group" pinned, the chosen group kept in the list when it is no longer active; `linkPickGroup`; `joinPick` (Join into…, the question follows when the list has closed); `groupCover` ("The picture above" pinned, folder as second line); `groupTemplateMenu` ("Change templates in Settings…" last); `noteTemplate`.
+- While a list is open, esc closes only the list and ↩ / ⌘↩ do not save the page behind it.
+- Menu bar menus and the Finder right-click tag-set menu stay system menus (they already take typed letters). Move to keeps its short menu of recent folders (at most 5).
+- Share sheet: chosen groups and tags are chips under the two buttons; a click takes one off.
+- Tests: `Tests/Pick` (search order, new names; scheme "AMS File Mate Tests", no window), Core `KeepingTests`, `Tests/Screen` (scheme "AMS File Mate Screens"; opens a window, run only when the Mac is free).
+- Fix round (same version): the "New …" line of the tag/group list always makes the typed name. Each list has its own open flag; Details, the group editor, the tag-set, web-link and Share sheets wait (esc closes the list, ↩ / ⌘↩ do not save) while any of their lists is open. Join into… and a new group from the list open only after the list's sheet is gone. SearchPick 1.1.

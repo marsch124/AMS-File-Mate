@@ -112,16 +112,18 @@ struct GroupsSettings05: View {
 struct GroupTemplateMenu05: View {
     @EnvironmentObject var model: AppModel
     @Binding var edit: GroupEdit
+    @Binding var picking: Bool
 
     var body: some View {
-        Menu {
-            ForEach(model.library.liveGroupTemplates) { t in
-                Button { apply(t) } label: { Label(t.name, systemImage: t.symbol) }
-            }
-            Divider()
-            Button("Change templates in Settings…") { model.groupEdit = nil; model.page = .settings }
-        } label: { Label("Start from a template", systemImage: "rectangle.stack") }
+        Button { picking = true } label: { Label("Start from a template", systemImage: "rectangle.stack") }
         .fixedSize()
+        .searchPick(isPresented: $picking,
+                    items: model.library.liveGroupTemplates.map { PickItem(id: UUID?.some($0.id), name: $0.name, symbol: $0.symbol) }
+                        + [PickItem(id: UUID?.none, name: "Change templates in Settings…", section: "Settings", symbol: "gearshape")],
+                    tint: Palette.groups, key: "groupTemplateMenu", afterClose: true) { id in
+            if let id { if let t = model.library.liveGroupTemplates.first(where: { $0.id == id }) { apply(t) } }
+            else { model.groupEdit = nil; model.page = .settings }
+        }
         .help("Fills in colour, picture, tick boxes, due date and reminder from a template")
         .screenID("groupTemplateMenu")
     }
@@ -343,13 +345,7 @@ struct GroupMenu05: View {
     var body: some View {
         let others = model.library.activeGroups.filter { g in g.id != group.id && !model.library.trail(of: g.id).contains { $0.id == group.id } }
         if !others.isEmpty {
-            Menu {
-                ForEach(others) { o in
-                    Button(model.library.trail(of: o.id).map(\.name).joined(separator: " › ")) {
-                        Groups05State.shared.join = JoinRequest05(from: group.id, into: o.id)
-                    }
-                }
-            } label: { Label("Join into…", systemImage: "arrow.triangle.merge") }
+            Button { Tags05State.shared.sheet = .joinPick(group.id) } label: { Label("Join into…", systemImage: "arrow.triangle.merge") }
         }
         Button {
             if let t = model.library.template(from: group.id) { Groups05State.shared.templateEdit = t }

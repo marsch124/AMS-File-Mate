@@ -10,11 +10,17 @@ import FileMateCore
 /// Which of this area's sheets is open, and the copied tags (kept in memory, for the whole app).
 enum Tags05Sheet: Identifiable, Equatable {
     case nameRule
+    case pickTags([String])
+    case pickGroups([String])
+    case joinPick(UUID)
     case untag(String)
     case putInside(String)
     var id: String {
         switch self {
         case .nameRule: return "nameRule"
+        case .pickTags(let p): return "tags-\(p.joined(separator: "|"))"
+        case .pickGroups(let p): return "groups-\(p.joined(separator: "|"))"
+        case .joinPick(let g): return "join-\(g.uuidString)"
         case .untag(let f): return "untag-\(f)"
         case .putInside(let t): return "inside-\(t)"
         }
@@ -25,6 +31,8 @@ enum Tags05Sheet: Identifiable, Equatable {
 final class Tags05State: ObservableObject {
     static let shared = Tags05State()
     @Published var sheet: Tags05Sheet?
+    /// What a pick list opens next (a question, the group editor): it runs once the sheet is gone.
+    var afterSheet: (() -> Void)?
     /// The tags copied with "Copy tags" (this run of the app only).
     @Published var copied: [String] = []
     /// The name rules are being looked through (one run at a time).
@@ -36,9 +44,12 @@ final class Tags05State: ObservableObject {
 struct Tags05Sheets: ViewModifier {
     @ObservedObject private var state = Tags05State.shared
     func body(content: Content) -> some View {
-        content.sheet(item: $state.sheet) { sheet in
+        content.sheet(item: $state.sheet, onDismiss: { let next = state.afterSheet; state.afterSheet = nil; next?() }) { sheet in
             switch sheet {
             case .nameRule: NameRuleSheet05()
+            case .pickTags(let paths): FilePickSheet09(what: .tags(paths))
+            case .pickGroups(let paths): FilePickSheet09(what: .groups(paths))
+            case .joinPick(let group): JoinPickSheet09(from: group)
             case .untag(let folder): UntagFolderSheet05(folder: folder)
             case .putInside(let tag): PutInsideSheet05(tag: tag)
             }
@@ -420,18 +431,15 @@ struct Tags05NestRow: View {
     @EnvironmentObject var model: AppModel
     let tag: String
     @Binding var parent: String
+    @Binding var picking: Bool
 
     var body: some View {
         let others = model.allTags.map(\.name).filter { $0.lowercased() != tag.lowercased() }
         VStack(alignment: .leading, spacing: 2) {
             LabeledContent("Inside") {
-                Picker("Inside", selection: $parent) {
-                    Text("At the top").tag("")
-                    ForEach(others, id: \.self) { Text($0).tag($0) }
-                    if !parent.isEmpty && !others.contains(parent) { Text(parent).tag(parent) }
-                }
-                .labelsHidden().fixedSize()
-                .accessibilityIdentifier("tagEditInside")
+                SearchPickButton(items: model.parentTagItems09(others, current: parent), chosen: [parent], tint: Palette.tags,
+                                 key: "tagEditInside", isOpen: $picking) { parent = $0 }
+                .fixedSize()
             }
             if let why = Tags05.nestProblem(model, tag, parent: parent) {
                 Text(why).font(.caption).foregroundStyle(Palette.remove)
@@ -565,6 +573,8 @@ struct NameRuleSheet05: View {
     @State private var tag = ""
     @State private var alsoNow = false
     @State private var problem: String?
+    /// A list is open: Escape and Enter are its own.
+    @State private var picking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -577,13 +587,14 @@ struct NameRuleSheet05: View {
             LabeledContent("The tag") {
                 HStack(spacing: 6) {
                     TextField("Such as Invoice", text: $tag).textFieldStyle(.seen).accessibilityIdentifier("nameRuleTag")
-                    Menu("Pick a tag") { ForEach(model.allTags, id: \.name) { t in Button(t.name) { tag = t.name } } }.fixedSize()
+                    SearchPickButton(items: model.tagItems09, chosen: [tag], label: "Pick a tag", tint: Palette.rules, words: PickWords(empty: "No tags yet."),
+                                     key: "nameRulePickTag", isOpen: $picking) { tag = $0 }.fixedSize()
                 }
             }
             Toggle("Also tag the files that have it now", isOn: $alsoNow).accessibilityIdentifier("nameRuleAlsoNow")
             Text("Without it, only files that arrive from now on. ⌘Z takes it back.").font(.caption).foregroundStyle(.secondary)
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
-            SheetButtons(colour: Palette.rules, cancel: { Tags05State.shared.sheet = nil }) {
+            SheetButtons(colour: Palette.rules, picking: $picking, cancel: { Tags05State.shared.sheet = nil }) {
                 let w = word.trimmingCharacters(in: .whitespacesAndNewlines)
                 let clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
                 if w.count < 2 { problem = "The word needs at least two letters."; return }
@@ -689,6 +700,8 @@ struct PutInsideSheet05: View {
     @EnvironmentObject var model: AppModel
     let tag: String
     @State private var parent = ""
+    /// A list is open: Escape and Enter are its own.
+    @State private var picking = false
 
     var body: some View {
         let others = model.allTags.map(\.name).filter { $0.lowercased() != tag.lowercased() }
@@ -698,16 +711,12 @@ struct PutInsideSheet05: View {
             Text("The Tags page shows \(tag) folded under that tag. The files and Finder are not changed.")
                 .fixedSize(horizontal: false, vertical: true)
             LabeledContent("Inside") {
-                Picker("Inside", selection: $parent) {
-                    Text("At the top").tag("")
-                    ForEach(others, id: \.self) { Text($0).tag($0) }
-                    if !parent.isEmpty && !others.contains(parent) { Text(parent).tag(parent) }
-                }
-                .labelsHidden().fixedSize()
-                .accessibilityIdentifier("putInsidePicker")
+                SearchPickButton(items: model.parentTagItems09(others, current: parent), chosen: [parent], tint: Palette.tags,
+                                 key: "putInsidePicker", isOpen: $picking) { parent = $0 }
+                .fixedSize()
             }
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
-            SheetButtons(colour: Palette.tags, saveDisabled: problem != nil, cancel: { Tags05State.shared.sheet = nil }) {
+            SheetButtons(colour: Palette.tags, saveDisabled: problem != nil, picking: $picking, cancel: { Tags05State.shared.sheet = nil }) {
                 model.keepUndo(model.startUndo("Put tag inside"))
                 if model.library.setParentTag(parent.isEmpty ? nil : parent, of: tag) {
                     model.save(); model.tick += 1

@@ -70,8 +70,8 @@ targets:
         PRODUCT_NAME: AMS File Mate
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.8"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "0.8.1"
+        CURRENT_PROJECT_VERSION: "15"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
@@ -109,8 +109,8 @@ targets:
         PRODUCT_NAME: AMSFileMateWidgets
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.Widgets
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.8"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "0.8.1"
+        CURRENT_PROJECT_VERSION: "15"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
@@ -123,6 +123,7 @@ targets:
     sources:
       - App/Share
       - App/Sources/SeenBox.swift
+      - App/Sources/SearchPick.swift
     entitlements:
       path: App/Config/AMSFileMateShare.entitlements
       properties:
@@ -146,15 +147,53 @@ targets:
         PRODUCT_NAME: AMSFileMateShare
         PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.Share
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.8"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "0.8.1"
+        CURRENT_PROJECT_VERSION: "15"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: D24ENP83QQ
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
       - package: FileMateCore
+  # 0.8.1: two small test targets. Logic tests run without the app (no window); the screen test needs the Mac free.
+  AMSFileMatePickTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - App/Sources/SearchPick.swift
+      - Tests/Pick
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.PickTests
+  AMSFileMateScreenTests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [Tests/Screen]
+    dependencies:
+      - target: AMSFileMate
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.schabbauer.AMSFileMate.ScreenTests
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
 schemes:
+  AMS File Mate Tests:
+    build:
+      targets:
+        AMSFileMatePickTests: [test]
+    test:
+      targets: [AMSFileMatePickTests]
+  AMS File Mate Screens:
+    build:
+      targets:
+        AMSFileMate: all
+        AMSFileMateScreenTests: [test]
+    test:
+      targets: [AMSFileMateScreenTests]
   AMS File Mate:
     build:
       targets:

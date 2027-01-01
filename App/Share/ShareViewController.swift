@@ -137,6 +137,10 @@ struct ShareSheet: View {
     @ObservedObject var draft: ShareDraft
     @Environment(\.colorScheme) private var scheme
     @FocusState private var titleFocus: Bool
+    /// One flag for each list; while either is open Cancel and Save wait.
+    @State private var pickingGroups = false
+    @State private var pickingTags = false
+    private var picking: Bool { pickingGroups || pickingTags }
 
     /// The web links' own colour (forest), as in the app.
     private var forest: Color { colour(scheme == .dark ? "82C98A" : "2F6B32") }
@@ -165,35 +169,47 @@ struct ShareSheet: View {
                     Text(draft.hasChoices ? "No groups yet. Make one in AMS File Mate." : "Open AMS File Mate once: then your groups and tags show here.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    ScrollView {
-                        ChipFlow(spacing: 4) {
-                            ForEach(draft.choices.groups) { g in
-                                let on = draft.groups.contains(g.id)
-                                chip(g.name, symbol: g.symbol, colour: colour(scheme == .dark ? g.night : g.day), on: on) {
-                                    if on { draft.groups.remove(g.id) } else { draft.groups.insert(g.id) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        SearchPickButton(items: draft.choices.groups.map { PickItem(id: $0.id, name: $0.name, symbol: $0.symbol) },
+                                         chosen: draft.groups, several: true, label: "Choose groups…", tint: forest,
+                                         key: "sharePickGroups", isOpen: $pickingGroups) { id in
+                            if draft.groups.contains(id) { draft.groups.remove(id) } else { draft.groups.insert(id) }
+                        }
+                        .fixedSize()
+                        if !draft.groups.isEmpty {
+                            ScrollView {
+                                ChipFlow(spacing: 4) {
+                                    ForEach(draft.choices.groups.filter { draft.groups.contains($0.id) }) { g in
+                                        chip(g.name, symbol: g.symbol, colour: colour(scheme == .dark ? g.night : g.day), on: true) { draft.groups.remove(g.id) }
+                                            .accessibilityIdentifier("shareGroup-\(g.name)")
+                                    }
                                 }
-                                .accessibilityIdentifier("shareGroup-\(g.name)")
                             }
+                            .frame(maxHeight: 50)
                         }
                     }
-                    .frame(maxHeight: 76)
                 }
             }
             row("Tags") {
                 VStack(alignment: .leading, spacing: 4) {
                     if !draft.choices.tags.isEmpty {
-                        ScrollView {
-                            ChipFlow(spacing: 4) {
-                                ForEach(draft.choices.tags, id: \.self) { t in
-                                    let on = draft.tags.contains(t)
-                                    chip(t, symbol: "tag", colour: tagColour, on: on) {
-                                        if on { draft.tags.remove(t) } else { draft.tags.insert(t) }
+                        SearchPickButton(items: draft.choices.tags.map { PickItem(id: $0, name: $0, symbol: "tag") },
+                                         chosen: draft.tags, several: true, label: "Choose tags…", tint: tagColour,
+                                         key: "sharePickTags", isOpen: $pickingTags) { t in
+                            if draft.tags.contains(t) { draft.tags.remove(t) } else { draft.tags.insert(t) }
+                        }
+                        .fixedSize()
+                        if !draft.tags.isEmpty {
+                            ScrollView {
+                                ChipFlow(spacing: 4) {
+                                    ForEach(draft.choices.tags.filter { draft.tags.contains($0) }, id: \.self) { t in
+                                        chip(t, symbol: "tag", colour: tagColour, on: true) { draft.tags.remove(t) }
+                                            .accessibilityIdentifier("shareTag-\(t)")
                                     }
-                                    .accessibilityIdentifier("shareTag-\(t)")
                                 }
                             }
+                            .frame(maxHeight: 50)
                         }
-                        .frame(maxHeight: 76)
                     }
                     TextField("New tags, with commas between", text: $draft.typedTags).textFieldStyle(.seen)
                         .accessibilityIdentifier("shareNewTags")
@@ -204,7 +220,7 @@ struct ShareSheet: View {
                     .scrollContentBackground(.hidden).modifier(SeenBox())
                     .accessibilityIdentifier("shareNote")
             }
-            Text("Click a group or tag to choose it: a tick and full colour mean chosen.").font(.caption).foregroundStyle(.secondary)
+            Text("A chosen group or tag shows as a chip with a tick; click the chip to take it off.").font(.caption).foregroundStyle(.secondary)
             if let problem = draft.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(red)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("shareProblem")
@@ -218,9 +234,9 @@ struct ShareSheet: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Button { draft.cancel() } label: { HStack(spacing: 4) { Text("Cancel"); Text("esc").font(.caption).opacity(0.7) }.frame(maxWidth: .infinity) }
+                Button { if picking { pickingGroups = false; pickingTags = false } else { draft.cancel() } } label: { HStack(spacing: 4) { Text("Cancel"); Text("esc").font(.caption).opacity(0.7) }.frame(maxWidth: .infinity) }
                     .keyboardShortcut(.cancelAction).controlSize(.large).accessibilityIdentifier("shareCancel")
-                Button { draft.save() } label: { HStack(spacing: 4) { Text("Save"); Text("⌘↩").font(.caption).opacity(0.7) }.frame(maxWidth: .infinity) }
+                Button { if !picking { draft.save() } } label: { HStack(spacing: 4) { Text("Save"); Text("⌘↩").font(.caption).opacity(0.7) }.frame(maxWidth: .infinity) }
                     .keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent).tint(forest).controlSize(.large)
                     .disabled(!ready).accessibilityIdentifier("shareSave")
             }

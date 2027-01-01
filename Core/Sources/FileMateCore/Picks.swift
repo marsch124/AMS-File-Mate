@@ -48,3 +48,10 @@ public enum Picks {
         return names.filter { n in words.allSatisfy { n.lowercased().contains($0) } }
     }
 }
+
+extension Picks {
+    /// A list to choose from that never loses the value chosen now: when it is not among the names, it goes at the end.
+    public static func keeping(_ current: String, in names: [String]) -> [String] {
+        current.isEmpty || names.contains(current) ? names : names + [current]
+    }
+}

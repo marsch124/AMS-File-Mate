@@ -320,6 +320,8 @@ struct FolderTagSheet: View {
     let folder: String
     @State private var tag = ""
     @State private var problem: String?
+    /// A list is open: Escape and Enter are its own.
+    @State private var picking = false
 
     var body: some View {
         let place = folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent
@@ -329,11 +331,12 @@ struct FolderTagSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 TextField("Tag, such as Taxes 2026", text: $tag).textFieldStyle(.seen).accessibilityIdentifier("folderTagField")
-                Menu("Pick a tag") { ForEach(model.allTags, id: \.name) { t in Button(t.name) { tag = t.name } } }.fixedSize()
+                SearchPickButton(items: model.tagItems09, chosen: [tag], label: "Pick a tag", tint: Palette.tags, words: PickWords(empty: "No tags yet."),
+                                 key: "folderPickTag", isOpen: $picking) { tag = $0 }.fixedSize()
             }
             Text("At most 3,000 files. ⌘Z takes it back.").font(.caption).foregroundStyle(.secondary)
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
-            SheetButtons(colour: Palette.tags, saveWords: "Tag them", cancel: { model.tagInsideFolder = nil }) {
+            SheetButtons(colour: Palette.tags, saveWords: "Tag them", picking: $picking, cancel: { model.tagInsideFolder = nil }) {
                 let clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let why = FileTags.nameProblem(clean) { problem = why; return }
                 let known = model.allTags.first { $0.name.lowercased() == clean.lowercased() }?.name ?? clean
@@ -476,6 +479,10 @@ struct TagSetSheet: View {
     @State var set: TagSet
     @State private var typed = ""
     @State private var problem: String?
+    /// One flag for each list; while either is open Cancel and Save wait.
+    @State private var pickingTag = false
+    @State private var pickingGroup = false
+    private var picking: Bool { pickingTag || pickingGroup }
 
     var body: some View {
         let isNew = !model.library.tagSets.contains { $0.id == set.id }
@@ -495,19 +502,16 @@ struct TagSetSheet: View {
                     }
                     HStack(spacing: 6) {
                         TextField("Add a tag", text: $typed).textFieldStyle(.seen).onSubmit(addTyped).accessibilityIdentifier("setTagField")
-                        Menu("Pick") {
-                            ForEach(model.allTags.filter { t in !set.tags.contains(t.name) }, id: \.name) { t in Button(t.name) { set.tags.append(t.name) } }
-                        }
+                        SearchPickButton(items: model.tagItems09.filter { !set.tags.contains($0.id) }, chosen: [], label: "Pick", tint: Palette.tagSets,
+                                         words: PickWords(empty: "No other tags."), key: "setPickTag", isOpen: $pickingTag) { set.tags.append($0) }
                         .fixedSize()
                     }
                 }
             }
             LabeledContent("Group") {
-                Picker("", selection: $set.group) {
-                    Text("No group").tag(UUID?.none)
-                    ForEach(model.library.activeGroups) { g in Text(g.name).tag(Optional(g.id)) }
-                }
-                .labelsHidden().fixedSize()
+                SearchPickButton(items: model.groupItems09(model.library.activeGroups, current: set.group, none: "No group"),
+                                 chosen: [set.group], tint: Palette.tagSets, key: "setGroup", isOpen: $pickingGroup) { set.group = $0 }
+                .fixedSize()
             }
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
             HStack {
@@ -519,7 +523,7 @@ struct TagSetSheet: View {
                 }
                 Spacer()
             }
-            SheetButtons(colour: Palette.tagSets, cancel: { model.tagSetEdit = nil }) {
+            SheetButtons(colour: Palette.tagSets, picking: Binding(get: { picking }, set: { if !$0 { pickingTag = false; pickingGroup = false } }), cancel: { model.tagSetEdit = nil }) {
                 addTyped()
                 let name = set.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 if name.isEmpty { problem = "Type a name for the set."; return }

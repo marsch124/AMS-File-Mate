@@ -36,3 +36,12 @@ final class PicksTests: XCTestCase {
         XCTAssertEqual(Picks.filter(["Summer house", "House boat"], by: "house sum"), ["Summer house"])
     }
 }
+
+final class KeepingTests: XCTestCase {
+    /// "Inside" and the other single choices never lose the value chosen now; "None" adds nothing.
+    func testKeepsTheChosenValueInTheList() {
+        XCTAssertEqual(Picks.keeping("Old", in: ["A", "B"]), ["A", "B", "Old"])
+        XCTAssertEqual(Picks.keeping("B", in: ["A", "B"]), ["A", "B"])
+        XCTAssertEqual(Picks.keeping("", in: ["A"]), ["A"])
+    }
+}

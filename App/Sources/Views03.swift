@@ -64,21 +64,15 @@ struct FilterBar: View {
                 }
             } label: { Text(model.filter.date.word) }
             .fixedSize().accessibilityIdentifier("filterDate")
-            Menu {
-                Button { model.filter.noTag.toggle(); if model.filter.noTag { model.filter.tags = [] } } label: {
-                    if model.filter.noTag { Label("Without a tag", systemImage: "checkmark") } else { Text("Without a tag") }
-                }
-                Divider()
-                ForEach(model.allTags, id: \.name) { tag in
-                    let on = model.filter.tags.contains(tag.name)
-                    Button {
-                        if on { model.filter.tags.removeAll { $0 == tag.name } } else { model.filter.tags.append(tag.name); model.filter.noTag = false }
-                    } label: { if on { Label(tag.name, systemImage: "checkmark") } else { Text(tag.name) } }
-                }
-            } label: {
-                Text(model.filter.noTag ? "Without a tag" : (model.filter.tags.isEmpty ? "Any tag" : model.filter.tags.joined(separator: " + ")))
+            SearchPickButton(items: [PickItem(id: "", name: "Without a tag", pinned: true)] + model.tagItems09,
+                             chosen: model.filter.noTag ? [""] : Set(model.filter.tags), several: true,
+                             label: model.filter.noTag ? "Without a tag" : (model.filter.tags.isEmpty ? "Any tag" : model.filter.tags.joined(separator: " + ")),
+                             words: PickWords(empty: "No tags yet."), key: "filterTags") { name in
+                if name.isEmpty { model.filter.noTag.toggle(); if model.filter.noTag { model.filter.tags = [] } }
+                else if model.filter.tags.contains(name) { model.filter.tags.removeAll { $0 == name } }
+                else { model.filter.tags.append(name); model.filter.noTag = false }
             }
-            .fixedSize().accessibilityIdentifier("filterTags")
+            .fixedSize()
             if !model.filter.isEmpty {
                 Button { model.filter = ListFilter() } label: { KeyLabel(title: "Show all", symbol: "xmark.circle", key: "⌥⌘0") }
                     .controlSize(.small)
@@ -298,14 +292,16 @@ struct SheetButtons: View {
     let colour: Color
     var saveWords = "Save"
     var saveDisabled = false
+    /// A pick list is open on the page: esc closes the list and ↩ picks there, before they reach the page.
+    var picking: Binding<Bool>? = nil
     let cancel: () -> Void
     let save: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
-            Button(action: cancel) { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
+            Button { if picking?.wrappedValue == true { picking?.wrappedValue = false } else { cancel() } } label: { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
                 .keyboardShortcut(.cancelAction)
-            Button(action: save) { HStack { Text(saveWords); KeyHint(key: "↩") }.frame(maxWidth: .infinity) }
+            Button { if picking?.wrappedValue != true { save() } } label: { HStack { Text(saveWords); KeyHint(key: "↩") }.frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent).tint(colour).keyboardShortcut(.defaultAction)
                 .disabled(saveDisabled)
                 .accessibilityIdentifier("sheetSave")
@@ -423,6 +419,8 @@ struct TagEditSheet: View {
     @State private var nest05 = ""
     @State private var problem: String?
     @FocusState private var focused: Bool
+    /// A list is open: Escape and Enter are its own.
+    @State private var picking = false
 
     var body: some View {
         let count = model.tagIndex[tag]?.count ?? 0
@@ -453,7 +451,7 @@ struct TagEditSheet: View {
                     Text(colour.word).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Tags05NestRow(tag: tag, parent: $nest05)
+            Tags05NestRow(tag: tag, parent: $nest05, picking: $picking)
             Group {
                 if let joins {
                     Text("There is already a tag called \(joins). Save joins the two: the \(count) files get \(joins).")
@@ -464,7 +462,7 @@ struct TagEditSheet: View {
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text("Finder's side list may still show the old name until you remove it there.").font(.caption).foregroundStyle(.secondary)
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
-            SheetButtons(colour: Palette.tags, saveWords: joins == nil ? "Save" : "Join", cancel: { model.tagEdit = nil }) {
+            SheetButtons(colour: Palette.tags, saveWords: joins == nil ? "Save" : "Join", picking: $picking, cancel: { model.tagEdit = nil }) {
                 if let why = Tags05.saveEdit(model, tag: tag, name: name, colour: colour, parent: nest05) { problem = why } else { model.tagEdit = nil }
             }
         }
@@ -482,6 +480,8 @@ struct RuleSheet: View {
     @State private var tag = ""
     @State private var alsoNow = false
     @State private var problem: String?
+    /// A list is open: Escape and Enter are its own.
+    @State private var picking = false
 
     var body: some View {
         let place = folder.isEmpty ? "iCloud Drive" : (folder as NSString).lastPathComponent
@@ -492,15 +492,14 @@ struct RuleSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 TextField("Tag, such as To file", text: $tag).textFieldStyle(.seen).accessibilityIdentifier("ruleTag")
-                Menu("Pick a tag") {
-                    ForEach(model.allTags, id: \.name) { t in Button(t.name) { tag = t.name } }
-                }
+                SearchPickButton(items: model.tagItems09, chosen: [tag], label: "Pick a tag", tint: Palette.rules, words: PickWords(empty: "No tags yet."),
+                                 key: "rulePickTag", isOpen: $picking) { tag = $0 }
                 .fixedSize()
             }
             Toggle("Also tag what is in it now (\(count) files here, more in its folders)", isOn: $alsoNow)
             Text("It happens when the app comes to the front, and every hour. Remove it on the Tags page.").font(.caption).foregroundStyle(.secondary)
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
-            SheetButtons(colour: Palette.rules, cancel: { model.ruleFolder = nil }) {
+            SheetButtons(colour: Palette.rules, picking: $picking, cancel: { model.ruleFolder = nil }) {
                 let clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let why = FileTags.nameProblem(clean) { problem = why; return }
                 let known = model.allTags.first { $0.name.lowercased() == clean.lowercased() }?.name ?? clean

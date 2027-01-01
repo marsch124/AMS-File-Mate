@@ -258,6 +258,19 @@ enum GuideData {
     ]
 
     static let releases: [Release] = [
+        Release(version: "0.8.1", date: "1 January 2027", sections: [
+            (heading: "New: search in every long list", items: [
+                "Wherever you pick from tags, groups or templates, the list now has a search box on top, ready to type in. Arrows and ↩ work; esc closes the list.",
+                "A file's right-click › Tags › Choose tags…: your tags with their colours; click to put on or take off, type to find one or make a new one, Done to close. Before: a long menu.",
+                "A file's right-click › Groups › Choose groups…: the same for your groups. Typing a name no group has starts the new-group window.",
+                "The filter bar's Any tag list: search, tick several, Without a tag on top.",
+                "Pick a tag (a folder's automatic tag, Tag everything in a folder, the word-in-the-name rule, a web link) and Pick (a tag set).",
+                "Inside (a tag inside another tag, a group inside another group), the group of a tag set, Pick a group for a web link, and Join into… for two groups.",
+                "A group's Cover picture, Start from a template, and the note Template button in Details.",
+                "Safari's Share sheet: Choose groups… and Choose tags…; what you chose shows as chips, and a click on a chip takes it off.",
+            ]),
+            (heading: "Unchanged", items: ["Your files, tags and groups, what each choice does, and undo. Recent folders under Move to stay a short menu."]),
+        ]),
         Release(version: "0.8", date: "1 January 2027", sections: [
             (heading: "New: a group in a PARAGON project", items: [
                 "Right-click a group › Add to PARAGON project…. Also on the group's own page under Share and more, and in the Group menu at the top of the screen.",

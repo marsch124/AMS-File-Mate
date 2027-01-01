@@ -547,25 +547,13 @@ struct FileMenu: View {
             }
             Divider()
             Menu("Tags") {
-                ForEach(model.offeredTags, id: \.name) { tag in
-                    let all = paths.allSatisfy { p in model.tags(of: p).contains { $0.name == tag.name } }
-                    Button { FileActions.toggle(tag: tag.name, on: paths, off: all, model: model) } label: {
-                        if all { Label(tag.name, systemImage: "checkmark") } else { Text(tag.name) }
-                    }
-                }
-                Divider()
+                Button("Choose tags…") { Tags05State.shared.sheet = .pickTags(paths) }
                 Button("New tag…") { model.detailsPaths = paths }
                 Divider()
                 Tags05FileMenu(paths: paths)
             }
             Menu("Groups") {
-                ForEach(model.library.activeGroups) { g in
-                    let all = paths.allSatisfy { p in model.library.groups(ofPath: p).contains { $0.id == g.id } }
-                    Button { model.setMember(paths, of: g.id, member: !all); model.tick += 1 } label: {
-                        if all { Label(g.name, systemImage: "checkmark") } else { Text(g.name) }
-                    }
-                }
-                Divider()
+                Button("Choose groups…") { Tags05State.shared.sheet = .pickGroups(paths) }
                 Button("New group…") { model.groupEdit = GroupEdit(addPaths: paths) }
             }
             if let group {
@@ -1420,6 +1408,11 @@ struct GroupEditor: View {
     @State var edit: GroupEdit
     @State private var problem: String?
     @State private var askRemove = false
+    /// One flag for each list; while any is open Cancel and Save wait.
+    @State private var pickingCover = false
+    @State private var pickingParent = false
+    @State private var pickingTemplate = false
+    private var picking: Bool { pickingCover || pickingParent || pickingTemplate }
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -1428,7 +1421,7 @@ struct GroupEditor: View {
             HStack(spacing: 8) {
                 ColourSquare(symbol: edit.symbol, colour: colour, size: 26)
                 Text(edit.groupID == nil ? "New group" : "Edit group").font(.headline).foregroundStyle(colour)
-                if edit.groupID == nil { Spacer(minLength: 4); GroupTemplateMenu05(edit: $edit) }
+                if edit.groupID == nil { Spacer(minLength: 4); GroupTemplateMenu05(edit: $edit, picking: $pickingTemplate) }
             }
             HStack(alignment: .top, spacing: 8) {
                 ColourSquare(symbol: "textformat", colour: Palette.groups, size: 26)
@@ -1461,14 +1454,12 @@ struct GroupEditor: View {
                     if let id = edit.groupID, let g = model.library.liveGroups.first(where: { $0.id == id }) {
                         let files = model.library.paths(of: g).filter { [.photo, .pdf].contains(FileKind.of(name: $0)) }
                         if !files.isEmpty {
-                            Picker("Cover", selection: $edit.cover) {
-                                Text("The picture above").tag(UUID?.none)
-                                ForEach(files, id: \.self) { p in
-                                    if let r = model.library.record(forPath: p) { Text((p as NSString).lastPathComponent).tag(Optional(r.id)) }
-                                }
-                            }
+                            SearchPickButton(title: "Cover",
+                                             items: [PickItem(id: UUID?.none, name: "The picture above", pinned: true)] + files.compactMap { p in
+                                                 model.library.record(forPath: p).map { PickItem(id: UUID?.some($0.id), name: (p as NSString).lastPathComponent, detail: (p as NSString).deletingLastPathComponent) }
+                                             },
+                                             chosen: [edit.cover], tint: Palette.guide, key: "groupCover", isOpen: $pickingCover) { edit.cover = $0 }
                             .fixedSize()
-                            .accessibilityIdentifier("groupCover")
                         }
                     }
                 }
@@ -1477,14 +1468,9 @@ struct GroupEditor: View {
                 ColourSquare(symbol: "square.stack.3d.up.fill", colour: Palette.groups, size: 26)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Inside").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.groups)
-                    Picker("", selection: $edit.parent) {
-                        Text("No group: at the top").tag(UUID?.none)
-                        ForEach(model.library.activeGroups.filter { g in edit.groupID.map { model.library.canNest($0, under: g.id) } ?? true }) { g in
-                            Text(model.library.trail(of: g.id).map(\.name).joined(separator: " › ")).tag(Optional(g.id))
-                        }
-                    }
-                    .labelsHidden().fixedSize()
-                    .accessibilityIdentifier("groupParent")
+                    SearchPickButton(items: model.groupItems09(model.library.activeGroups.filter { g in edit.groupID.map { model.library.canNest($0, under: g.id) } ?? true }, current: edit.parent, none: "No group: at the top"),
+                                     chosen: [edit.parent], tint: Palette.groups, key: "groupParent", isOpen: $pickingParent) { edit.parent = $0 }
+                    .fixedSize()
                 }
             }
             HStack(alignment: .top, spacing: 8) {
@@ -1526,10 +1512,10 @@ struct GroupEditor: View {
             }
             if let problem { Text(problem).font(.callout).foregroundStyle(Palette.remove) }
             HStack(spacing: 8) {
-                Button { model.groupEdit = nil } label: { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
+                Button { if picking { pickingCover = false; pickingParent = false; pickingTemplate = false } else { model.groupEdit = nil } } label: { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
                     .keyboardShortcut(.cancelAction)
                 // ⌘↩, not ↩: ↩ in the note box is a new line and must never save.
-                Button(action: save) { HStack { Text("Save"); KeyHint(key: "⌘↩") }.frame(maxWidth: .infinity) }
+                Button { if !picking { save() } } label: { HStack { Text("Save"); KeyHint(key: "⌘↩") }.frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).tint(colour).keyboardShortcut(.return, modifiers: .command)
                     .accessibilityIdentifier("groupSave")
             }

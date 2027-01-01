@@ -117,12 +117,16 @@ struct DetailsView: View {
 
     @State private var pickingTag = false
     @State private var pickingGroup = false
+    @State private var pickingTemplate = false
     @State private var addingLink = false
     @State private var linkAddress = ""
     @State private var linkName = ""
     @State private var justAdded: UUID?
     @FocusState private var focus: Field?
     enum Field { case link, note }
+    /// + Tag, + Group or Template is open: Cancel and Save wait, esc closes the list.
+    private var listOpen: Bool { pickingTag || pickingGroup || pickingTemplate }
+    private func closeLists() { pickingTag = false; pickingGroup = false; pickingTemplate = false }
 
     var body: some View {
         let maxParts = max(200, ((NSScreen.main?.visibleFrame.height ?? 800) - 2 * PanelFrame<EmptyView>.margin - 16) - 150)
@@ -142,12 +146,12 @@ struct DetailsView: View {
                     .accessibilityIdentifier("detailsMessage")
             }
             HStack(spacing: 8) {
-                Button(action: { draft.cancel(in: model); close() }) {
+                Button(action: { if listOpen { closeLists() } else { draft.cancel(in: model); close() } }) {
                     HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity)
                 }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("detailsCancel")
-                Button(action: save) {
+                Button(action: { if !listOpen { save() } }) {
                     HStack { Text("Save"); KeyHint(key: "⌘↩") }.frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).tint(Palette.groups)
@@ -652,12 +656,12 @@ struct DetailsView: View {
                 Button { dictate() } label: { KeyLabel(title: "Dictate", symbol: "mic.fill", key: "⇧⌘D") }
                     .keyboardShortcut("d", modifiers: [.command, .shift]).accessibilityIdentifier("dictate")
                 // 0.4: a ready text (Settings › General › Note templates).
-                Menu {
-                    ForEach(model.library.liveTemplates) { t in
-                        Button(t.name) { draft.note = NoteTemplate.inserted(t.text, into: draft.note); focus = .note }
-                    }
-                } label: { Label("Template", systemImage: "doc.text") }
+                Button { pickingTemplate = true } label: { Label("Template", systemImage: "doc.text") }
                 .fixedSize().accessibilityIdentifier("noteTemplate")
+                .searchPick(isPresented: $pickingTemplate, items: model.library.liveTemplates.map { PickItem(id: $0.id, name: $0.name) },
+                            tint: Palette.notes, words: PickWords(empty: "No note templates yet."), key: "noteTemplate") { id in
+                    if let t = model.library.liveTemplates.first(where: { $0.id == id }) { draft.note = NoteTemplate.inserted(t.text, into: draft.note); focus = .note }
+                }
                 Spacer(minLength: 0)
             }
             .controlSize(.small)
@@ -714,7 +718,7 @@ struct PickList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     if !clean.isEmpty && !exact {
-                        Button(action: takeTyped) {
+                        Button(action: makeTyped) {
                             HStack(spacing: 6) {
                                 Image(systemName: "plus").foregroundStyle(colour).frame(width: 14)
                                 Text("\(makeWords) \"\(clean)\"")
@@ -767,6 +771,13 @@ struct PickList: View {
             typed = ""; problem = nil; refresh += 1
             return
         }
+        makeTyped()
+    }
+
+    /// The "New …" line: always the typed name, never one that only has it inside.
+    private func makeTyped() {
+        let clean = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
         if let why = make(clean) { problem = why } else { typed = ""; problem = nil; refresh += 1 }
     }
 }

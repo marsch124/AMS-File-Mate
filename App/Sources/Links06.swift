@@ -296,6 +296,10 @@ struct WebLinkSheet06: View {
     }
 
     private var colour: Color { Palette.webLinks }
+    /// One flag for each list; while either is open Cancel and Save wait.
+    @State private var pickingGroup = false
+    @State private var pickingTag = false
+    private var picking: Bool { pickingGroup || pickingTag }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -337,11 +341,11 @@ struct WebLinkSheet06: View {
                         if mine.isEmpty { Text("In no group yet").font(.callout).foregroundStyle(.secondary) }
                     }
                     let free = model.library.activeGroups.filter { !link.groups.contains($0.id) }
-                    Menu("Pick a group") {
-                        ForEach(free) { g in Button(g.name) { link.groups.append(g.id) } }
-                        if free.isEmpty { Text(model.library.activeGroups.isEmpty ? "No groups yet. Make one with ⌘N first." : "It is in every group.") }
-                    }
-                    .fixedSize().accessibilityIdentifier("linkPickGroup")
+                    SearchPickButton(items: free.map { PickItem(id: $0.id, name: model.library.trail(of: $0.id).map(\.name).joined(separator: " › "), symbol: $0.symbol) },
+                                     chosen: [], label: "Pick a group", tint: Palette.webLinks,
+                                     words: PickWords(empty: model.library.activeGroups.isEmpty ? "No groups yet. Make one with ⌘N first." : "It is in every group."),
+                                     key: "linkPickGroup", isOpen: $pickingGroup) { link.groups.append($0) }
+                    .fixedSize()
                 }
             }
             LabeledContent("Tags") {
@@ -355,12 +359,10 @@ struct WebLinkSheet06: View {
                     HStack(spacing: 6) {
                         TextField("Type a new tag, then ↩", text: $typedTag).textFieldStyle(.seen).focused($focus, equals: .tag)
                             .onSubmit(addTypedTag).accessibilityIdentifier("linkTagField")
-                        Menu("Pick a tag") {
-                            ForEach(model.allTags.filter { t in !link.tags.contains { $0.lowercased() == t.name.lowercased() } }, id: \.name) { t in
-                                Button(t.name) { link.tags.append(t.name) }
-                            }
-                        }
-                        .fixedSize().accessibilityIdentifier("linkPickTag")
+                        SearchPickButton(items: model.tagItems09.filter { t in !link.tags.contains { $0.lowercased() == t.id.lowercased() } },
+                                         chosen: [], label: "Pick a tag", tint: Palette.tags, words: PickWords(empty: "No other tags."),
+                                         key: "linkPickTag", isOpen: $pickingTag) { link.tags.append($0) }
+                        .fixedSize()
                     }
                     Text("The same tag names as your files. A web page cannot carry a Finder tag, so these are kept in the app.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -382,9 +384,9 @@ struct WebLinkSheet06: View {
                 }
             }
             HStack(spacing: 8) {
-                Button(action: close) { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
+                Button { if picking { pickingGroup = false; pickingTag = false } else { close() } } label: { HStack { Text("Cancel"); KeyHint(key: "esc") }.frame(maxWidth: .infinity) }
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("linkCancel")
-                Button(action: save) { HStack { Text("Save"); KeyHint(key: "⌘↩") }.frame(maxWidth: .infinity) }
+                Button { if !picking { save() } } label: { HStack { Text("Save"); KeyHint(key: "⌘↩") }.frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).tint(colour).keyboardShortcut(.return, modifiers: .command)
                     .accessibilityIdentifier("linkSave")
             }
